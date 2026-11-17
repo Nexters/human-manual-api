@@ -155,5 +155,9 @@ class PaymentOrderRecord(Base):
     kakaopay_aid: Mapped[str | None] = mapped_column(String(20), nullable=True)
     payment_method_type: Mapped[str | None] = mapped_column(String(16), nullable=True)
     fulfillment_reference: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # 설명서 생성을 시작한 시각. 생성이 끝나면 비운다. 끊긴 생성을 판별하는 데 쓴다.
+    report_claimed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

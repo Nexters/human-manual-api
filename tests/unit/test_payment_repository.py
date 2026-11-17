@@ -1,11 +1,20 @@
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from pakit.core.models import AssessmentResultRecord, Base, UserRecord
+from pakit.core.models import (
+    AssessmentResultRecord,
+    Base,
+    PaymentOrderRecord,
+    UserRecord,
+)
 from pakit.core.payment_repository import SqlAlchemyPaymentRepository
-from pakit.services.payment_service import PaymentApprovalResult, RomanticReportPurchase
+from pakit.services.payment_service import (
+    REPORT_CLAIM_TIMEOUT_SECONDS,
+    PaymentApprovalResult,
+    RomanticReportPurchase,
+)
 
 
 def test_persists_payment_order_and_enforces_result_ownership() -> None:
@@ -76,6 +85,72 @@ def test_persists_payment_order_and_enforces_result_ownership() -> None:
         assert other_user_orders == []
 
     asyncio.run(run())
+
+
+def test_reclaims_report_slot_only_after_an_interrupted_generation_goes_stale() -> None:
+    """배포나 재시작으로 끊긴 생성이 주문을 영구히 막지 않아야 한다."""
+
+    async def run() -> tuple[datetime | None, datetime | None, datetime | None, datetime | None]:
+        engine = create_async_engine("sqlite+aiosqlite://")
+        async with engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+        sessions = async_sessionmaker(engine, expire_on_commit=False)
+        async with sessions() as session:
+            user = UserRecord(kakao_user_id="kakao-123")
+            session.add(user)
+            await session.flush()
+            session.add(_result("MINE0001", user.id))
+            other = UserRecord(kakao_user_id="kakao-456")
+            session.add(other)
+            await session.flush()
+            session.add(_result("FRIEND01", other.id))
+            await session.commit()
+
+            repository = SqlAlchemyPaymentRepository(session)
+            order = await repository.create_order(
+                user.id,
+                RomanticReportPurchase("MINE0001", "FRIEND01", "여자", "남자"),
+            )
+            await repository.set_ready(order.order_id, "T1234567890123456789")
+            await repository.set_approved(
+                order.order_id,
+                user.id,
+                PaymentApprovalResult(
+                    aid="A1234567890123456789",
+                    tid="T1234567890123456789",
+                    partner_order_id=order.order_id,
+                    partner_user_id=f"pakit-{user.id}",
+                    amount=990,
+                    payment_method_type="MONEY",
+                    approved_at=datetime(2026, 10, 7, tzinfo=UTC),
+                ),
+            )
+
+            first = await repository.claim_report_slot(order.order_id, user.id)
+            while_running = await repository.claim_report_slot(order.order_id, user.id)
+
+            # 생성 중이던 프로세스가 사라진 상황: 선점 시각만 과거로 돌린다.
+            record = await session.get(PaymentOrderRecord, 1)
+            assert record is not None
+            record.report_claimed_at = datetime.now(UTC) - timedelta(
+                seconds=REPORT_CLAIM_TIMEOUT_SECONDS + 60
+            )
+            await session.commit()
+            after_stale = await repository.claim_report_slot(order.order_id, user.id)
+
+            # 설명서가 연결되면 다시는 선점할 수 없다.
+            await repository.attach_report(order.order_id, user.id, "REPORT000001")
+            after_done = await repository.claim_report_slot(order.order_id, user.id)
+
+        await engine.dispose()
+        return first, while_running, after_stale, after_done
+
+    first, while_running, after_stale, after_done = asyncio.run(run())
+
+    assert first is not None
+    assert while_running is None
+    assert after_stale is not None
+    assert after_done is None
 
 
 def _result(result_code: str, user_id: int) -> AssessmentResultRecord:

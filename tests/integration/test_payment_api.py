@@ -52,6 +52,8 @@ class MemoryPaymentRepository:
         owns_result: bool = True,
         partner_exists: bool = True,
     ) -> None:
+        self.claim_count = 0
+        self.claimed_at: datetime | None = None
         self.mine_exists = mine_exists
         self.owns_result = owns_result
         self.partner_exists = partner_exists
@@ -141,6 +143,20 @@ class MemoryPaymentRepository:
         assert self.order is not None
         self.order = PaymentOrder(**{**self.order.__dict__, "fulfillment_reference": report_code})
         return self.order
+
+    async def claim_report_slot(self, order_id: str, user_id: int) -> datetime | None:
+        order = await self.get_for_user(order_id, user_id)
+        if order is None or order.status != "APPROVED" or order.fulfillment_reference is not None:
+            return None
+        if self.claimed_at is not None:
+            return None
+        self.claimed_at = datetime.now(UTC)
+        self.claim_count += 1
+        return self.claimed_at
+
+    async def release_report_slot(self, order_id: str, user_id: int, claimed_at: datetime) -> None:
+        if self.claimed_at == claimed_at:
+            self.claimed_at = None
 
     async def _set_status(self, order_id: str, user_id: int, status: str) -> PaymentOrder | None:
         if await self.get_for_user(order_id, user_id) is None:
@@ -573,3 +589,34 @@ def test_paid_report_stays_fixed_when_generation_version_changes() -> None:
     assert reopened.status_code == 200
     assert reopened.json() == first.json()
     assert generator.calls == 1
+
+
+class LosesClaimPaymentRepository(MemoryPaymentRepository):
+    """읽은 뒤 선점하기 전에 다른 요청이 먼저 가져간 상황을 흉내낸다."""
+
+    async def claim_report_slot(self, order_id: str, user_id: int) -> datetime | None:
+        await super().claim_report_slot(order_id, user_id)
+        return None
+
+
+def test_does_not_call_ai_when_another_request_claimed_the_order_first() -> None:
+    repository = LosesClaimPaymentRepository()
+    gateway = FakePaymentGateway()
+    report_repository = MemoryReportRepository()
+    generator = FakeReportGenerator()
+    client, application = _client(repository, gateway)
+    application.dependency_overrides[get_romantic_report_repository] = lambda: report_repository
+    application.dependency_overrides[get_romantic_report_generator] = lambda: generator
+
+    client.post("/api/payments/kakaopay/ready", json=PURCHASE)
+    client.get(
+        f"/api/payments/kakaopay/{ORDER_ID}/approve",
+        params={"pg_token": "pg-token"},
+        follow_redirects=False,
+    )
+    overlapped = client.post(f"/api/relationship-reports/romantic/orders/{ORDER_ID}")
+
+    assert overlapped.status_code == 409
+    assert overlapped.json()["error"]["code"] == "RELATIONSHIP_REPORT_IN_PROGRESS"
+    assert generator.calls == 0
+    assert repository.claim_count == 1

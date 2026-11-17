@@ -1,11 +1,13 @@
+from datetime import UTC, datetime, timedelta
 from secrets import token_urlsafe
-from typing import cast
+from typing import Any, cast
 
-from sqlalchemy import select
+from sqlalchemy import CursorResult, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pakit.core.models import AssessmentResultRecord, PaymentOrderRecord
 from pakit.services.payment_service import (
+    REPORT_CLAIM_TIMEOUT_SECONDS,
     ROMANTIC_REPORT_PRICE_KRW,
     ROMANTIC_REPORT_PRODUCT_CODE,
     PaymentApprovalResult,
@@ -159,6 +161,52 @@ class SqlAlchemyPaymentRepository(PaymentRepository):
         await self._session.refresh(record)
         return _stored(record)
 
+    async def claim_report_slot(self, order_id: str, user_id: int) -> datetime | None:
+        """설명서 생성을 시작할 권리를 잡고 선점 시각을 돌려준다. 실패하면 None이다.
+
+        끊긴 생성(서버 재시작·배포 등)이 주문을 영구히 막지 않도록,
+        선점한 지 REPORT_CLAIM_TIMEOUT_SECONDS가 지난 자리는 다시 잡을 수 있다.
+        """
+        now = datetime.now(UTC)
+        stale_before = now - timedelta(seconds=REPORT_CLAIM_TIMEOUT_SECONDS)
+        result = cast(
+            "CursorResult[Any]",
+            await self._session.execute(
+                update(PaymentOrderRecord)
+                .where(
+                    PaymentOrderRecord.order_id == order_id,
+                    PaymentOrderRecord.user_id == user_id,
+                    PaymentOrderRecord.status == "APPROVED",
+                    PaymentOrderRecord.fulfillment_reference.is_(None),
+                    or_(
+                        PaymentOrderRecord.report_claimed_at.is_(None),
+                        PaymentOrderRecord.report_claimed_at < stale_before,
+                    ),
+                )
+                .values(report_claimed_at=now)
+            ),
+        )
+        await self._session.commit()
+        return now if result.rowcount == 1 else None
+
+    async def release_report_slot(self, order_id: str, user_id: int, claimed_at: datetime) -> None:
+        """생성에 실패했을 때 선점을 푼다.
+
+        `claimed_at`으로 범위를 좁혀, 선점이 이미 만료되어 다른 요청이 가져간 뒤라면
+        그쪽 생성을 건드리지 않는다.
+        """
+        await self._session.execute(
+            update(PaymentOrderRecord)
+            .where(
+                PaymentOrderRecord.order_id == order_id,
+                PaymentOrderRecord.user_id == user_id,
+                PaymentOrderRecord.fulfillment_reference.is_(None),
+                PaymentOrderRecord.report_claimed_at == claimed_at,
+            )
+            .values(report_claimed_at=None)
+        )
+        await self._session.commit()
+
     async def attach_report(
         self, order_id: str, user_id: int, report_code: str
     ) -> PaymentOrder | None:
@@ -174,6 +222,7 @@ class SqlAlchemyPaymentRepository(PaymentRepository):
         if record is None:
             return None
         record.fulfillment_reference = report_code
+        record.report_claimed_at = None
         await self._session.commit()
         await self._session.refresh(record)
         return _stored(record)

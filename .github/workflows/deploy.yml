@@ -14,6 +14,7 @@ jobs:
       - name: Deploy to Gabia Cloud via SSH
         uses: appleboy/ssh-action@master
         env:
+          PAKIT_ENVIRONMENT: production
           PAKIT_ADMIN_USERNAME: ${{ secrets.PAKIT_ADMIN_USERNAME }}
           PAKIT_ADMIN_PASSWORD: ${{ secrets.PAKIT_ADMIN_PASSWORD }}
           PAKIT_USAGE_TRACKING_STARTED_AT: ${{ secrets.PAKIT_USAGE_TRACKING_STARTED_AT }}
@@ -25,14 +26,13 @@ jobs:
           PAKIT_FRONTEND_AUTH_REDIRECT_URL: ${{ secrets.PAKIT_FRONTEND_AUTH_REDIRECT_URL }}
           PAKIT_FRONTEND_PAYMENT_REDIRECT_URL: ${{ secrets.PAKIT_FRONTEND_PAYMENT_REDIRECT_URL }}
           PAKIT_SESSION_SECRET: ${{ secrets.PAKIT_SESSION_SECRET }}
-          PAKIT_ROMANTIC_REPORT_BETA_ACCESS_CODE: ${{ secrets.PAKIT_ROMANTIC_REPORT_BETA_ACCESS_CODE }}
           PAKIT_OPENAI_API_KEY: ${{ secrets.PAKIT_OPENAI_API_KEY }}
           PAKIT_OPENAI_MODEL: ${{ secrets.PAKIT_OPENAI_MODEL }}
         with:
           host: ${{ secrets.GAIA_HOST }}
           username: ${{ secrets.GAIA_USERNAME }}
           key: ${{ secrets.GAIA_SSH_KEY }}
-          envs: PAKIT_ADMIN_USERNAME,PAKIT_ADMIN_PASSWORD,PAKIT_USAGE_TRACKING_STARTED_AT,PAKIT_KAKAO_REST_API_KEY,PAKIT_KAKAO_CLIENT_SECRET,PAKIT_KAKAO_REDIRECT_URI,PAKIT_KAKAOPAY_CID,PAKIT_KAKAOPAY_SECRET_KEY,PAKIT_FRONTEND_AUTH_REDIRECT_URL,PAKIT_FRONTEND_PAYMENT_REDIRECT_URL,PAKIT_SESSION_SECRET,PAKIT_ROMANTIC_REPORT_BETA_ACCESS_CODE,PAKIT_OPENAI_API_KEY,PAKIT_OPENAI_MODEL
+          envs: PAKIT_ENVIRONMENT,PAKIT_ADMIN_USERNAME,PAKIT_ADMIN_PASSWORD,PAKIT_USAGE_TRACKING_STARTED_AT,PAKIT_KAKAO_REST_API_KEY,PAKIT_KAKAO_CLIENT_SECRET,PAKIT_KAKAO_REDIRECT_URI,PAKIT_KAKAOPAY_CID,PAKIT_KAKAOPAY_SECRET_KEY,PAKIT_FRONTEND_AUTH_REDIRECT_URL,PAKIT_FRONTEND_PAYMENT_REDIRECT_URL,PAKIT_SESSION_SECRET,PAKIT_OPENAI_API_KEY,PAKIT_OPENAI_MODEL
           request_pty: true
           script: |
             # 1. 서버 내부 프로젝트 폴더로 이동
@@ -48,6 +48,7 @@ jobs:
             from pathlib import Path
 
             keys = (
+                "PAKIT_ENVIRONMENT",
                 "PAKIT_ADMIN_USERNAME",
                 "PAKIT_ADMIN_PASSWORD",
                 "PAKIT_USAGE_TRACKING_STARTED_AT",
@@ -59,7 +60,6 @@ jobs:
                 "PAKIT_FRONTEND_AUTH_REDIRECT_URL",
                 "PAKIT_FRONTEND_PAYMENT_REDIRECT_URL",
                 "PAKIT_SESSION_SECRET",
-                "PAKIT_ROMANTIC_REPORT_BETA_ACCESS_CODE",
                 "PAKIT_OPENAI_API_KEY",
                 "PAKIT_OPENAI_MODEL",
             )
@@ -92,10 +92,17 @@ jobs:
             sudo install -m 0644 \
               deploy/nginx/pakit-api-timeouts.conf \
               /etc/nginx/conf.d/pakit-api-timeouts.conf
-            sudo nginx -t
+
+            # 5. 관리자 요청 제한과 HSTS 적용
+            sudo install -m 0644 \
+              deploy/nginx/pakit-security.conf \
+              /etc/nginx/conf.d/pakit-security.conf
+
+            # 6. 두 설정을 함께 검증한 뒤 반영 (검증 실패 시 배포 중단)
+            sudo nginx -t || exit 1
             sudo systemctl reload nginx
 
-            # 5. 백엔드 서비스 무중단 빌드 및 교체 (DB는 내리지 않고 유지)
+            # 7. 백엔드 서비스 무중단 빌드 및 교체 (DB는 내리지 않고 유지)
             docker compose build api
             docker compose up -d --no-deps api
 
@@ -113,5 +120,5 @@ jobs:
               exit 1
             fi
 
-            # 6. 사용하지 않는 찌꺼기 이미지 정리
+            # 8. 사용하지 않는 찌꺼기 이미지 정리
             docker image prune -f

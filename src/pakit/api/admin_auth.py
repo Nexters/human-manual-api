@@ -21,10 +21,11 @@ def require_admin(
             detail="관리자 자격 증명이 설정되지 않았습니다.",
             headers={"Cache-Control": "no-store"},
         )
-    supplied_username = credentials.username if credentials else ""
-    supplied_password = credentials.password if credentials else ""
-    expected_password = settings.admin_password.get_secret_value()
-    username_matches = secrets.compare_digest(supplied_username, settings.admin_username)
+    # compare_digest는 비ASCII 문자열에서 TypeError를 내므로 바이트로 비교한다.
+    supplied_username = credentials.username.encode() if credentials else b""
+    supplied_password = credentials.password.encode() if credentials else b""
+    expected_password = settings.admin_password.get_secret_value().encode()
+    username_matches = secrets.compare_digest(supplied_username, settings.admin_username.encode())
     password_matches = secrets.compare_digest(supplied_password, expected_password)
     if not (username_matches and password_matches):
         raise HTTPException(

@@ -13,6 +13,9 @@ from pakit.services.romantic_report_repository import (
 
 ROMANTIC_REPORT_PRICE_KRW = 990
 ROMANTIC_REPORT_PRODUCT_CODE = "romantic-report-v1"
+# 설명서 생성 선점이 이 시간을 넘기면 끊긴 것으로 보고 다시 잡을 수 있게 한다.
+# OpenAI 타임아웃(최대 180초)보다 넉넉히 길어야 생성 중인 요청을 가로채지 않는다.
+REPORT_CLAIM_TIMEOUT_SECONDS = 300
 
 PaymentStatus = Literal["CREATED", "READY", "APPROVED", "CANCELED", "FAILED"]
 RelationshipReportAccessStatus = Literal[
@@ -127,6 +130,12 @@ class PaymentRepository(Protocol):
         user_id: int,
         approval: PaymentApprovalResult,
     ) -> PaymentOrder | None: ...
+
+    async def claim_report_slot(self, order_id: str, user_id: int) -> datetime | None: ...
+
+    async def release_report_slot(
+        self, order_id: str, user_id: int, claimed_at: datetime
+    ) -> None: ...
 
     async def attach_report(
         self, order_id: str, user_id: int, report_code: str

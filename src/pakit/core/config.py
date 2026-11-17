@@ -50,11 +50,6 @@ class Settings(BaseSettings):
     openai_model: str | None = None
     openai_max_output_tokens: int = Field(default=5000, ge=1000, le=16000)
     openai_timeout_seconds: float = Field(default=150.0, gt=0, le=180)
-    romantic_report_beta_access_code: SecretStr | None = Field(
-        default=None,
-        min_length=8,
-        max_length=256,
-    )
 
     @property
     def database_url(self) -> str:

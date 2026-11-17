@@ -107,7 +107,8 @@ uv run uvicorn pakit.main:app --reload --port 8001
 
 읽기 전용 어드민은 다음 환경변수를 모두 설정해야 열립니다. 하나라도 비어 있으면 `/admin`과
 `/api/admin/*`는 `503`으로 닫힙니다. 운영에서는 반드시 HTTPS와 배포 앞단의 접근 제어를 함께
-사용하세요.
+사용하세요. 비밀번호 무차별 대입은 `deploy/nginx/pakit-security.conf`가 `/admin`과
+`/api/admin`에만 거는 분당 30회 제한으로 막으며, 초과 요청은 `429`를 받습니다.
 
 ```dotenv
 PAKIT_ADMIN_USERNAME=operator
@@ -240,16 +241,20 @@ src/pakit/
 
 연인용 프롬프트와 입력 변환 규칙은
 [프롬프트 사용 안내](src/pakit/prompts/relationship/README.md)에 정리되어 있습니다.
-`POST /api/relationship-reports/romantic`은 두 결과 코드와 각 성별을 받아 저장된 원본 응답을
-성향 프로필로 바꾸고 OpenAI Responses API로 관계 설명서를 생성합니다. 같은 입력·모델·문구
-버전의 생성 결과는 DB에서 재사용합니다. 운영 전에 `20261007_06`까지 마이그레이션을 적용하고
-`PAKIT_OPENAI_API_KEY`, `PAKIT_OPENAI_MODEL`을 설정해야 합니다. 결제 권한 검증은 아직
-없는 기존 endpoint이므로 이 단계에서는 품질 검증용 API로 취급합니다.
-`PAKIT_ROMANTIC_REPORT_BETA_ACCESS_CODE`에 베타 코드를 설정하고, 허용할 클라이언트만
-같은 값을 `X-Pakit-Beta-Code` 요청 헤더로 보내야 합니다. 코드는 URL이나 요청 본문에 넣지
-않으며, 유출되면 환경변수 값을 교체해 폐기합니다.
+`POST /api/relationship-reports/romantic/orders/{order_id}`는 승인된 본인 결제 주문으로만
+관계 설명서를 생성합니다. 저장된 원본 응답을 성향 프로필로 바꾸고 OpenAI Responses API를
+호출하며, 같은 입력·모델·문구 버전의 생성 결과는 DB에서 재사용합니다. 운영 전에
+`20261007_06`까지 마이그레이션을 적용하고 `PAKIT_OPENAI_API_KEY`, `PAKIT_OPENAI_MODEL`을
+설정해야 합니다.
+AI를 부르기 전에 주문의 `report_claimed_at`을 조건부로 선점하므로, 같은 주문으로 동시에
+여러 요청이 들어와도 생성은 한 번만 일어납니다. 선점에 실패한 요청은 `409`와
+`RELATIONSHIP_REPORT_IN_PROGRESS`를 받고, 생성이 끝난 뒤 다시 요청하면 저장된 설명서를
+받습니다. 배포 등으로 생성이 끊겨 선점만 남은 경우 300초가 지나면 다시 생성할 수 있습니다.
+운영 전에 `20261117_08`까지 마이그레이션을 적용해야 합니다.
 AI 생성 요청은 최대 150초까지 기다리며, 운영 Nginx는
 `deploy/nginx/pakit-api-timeouts.conf`의 180초 upstream 제한을 배포 시 적용합니다.
+같은 단계에서 `deploy/nginx/pakit-security.conf`의 어드민 요청 제한과 HSTS도 함께
+설치합니다.
 
 카카오페이 개발 결제는 `PAKIT_KAKAOPAY_CID=TC0ONETIME`과 발급받은
 `PAKIT_KAKAOPAY_SECRET_KEY` 개발 키를 사용합니다. 로그인 사용자는 본인 계정에 연결된 결과와

@@ -176,7 +176,12 @@ class ParticipantInput(BaseModel):
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    nickname: str = Field(min_length=1, description="결과 화면에 표시할 이름 또는 닉네임")
+    nickname: str = Field(
+        min_length=1,
+        # 프론트 입력창은 6자로 막혀 있다. 서버는 여유를 두되 무제한 저장은 막는다.
+        max_length=20,
+        description="결과 화면에 표시할 이름 또는 닉네임",
+    )
 
 
 class AnswerInput(BaseModel):

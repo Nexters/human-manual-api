@@ -309,6 +309,57 @@ def test_returns_to_allowed_local_frontend_after_login(
     assert "Secure" not in session_cookie
 
 
+@pytest.fixture
+def production_auth_client() -> Iterator[TestClient]:
+    settings = Settings(
+        _env_file=None,
+        environment="production",
+        kakao_rest_api_key="rest-key",
+        kakao_client_secret=SecretStr("client-secret"),
+        kakao_redirect_uri="https://api.pakit.kr/api/auth/kakao/callback",
+        frontend_auth_redirect_url="https://pakit.kr/auth/complete",
+        session_secret=SecretStr("test-session-secret"),
+        session_max_age_seconds=3600,
+    )
+    app.dependency_overrides[get_settings] = lambda: settings
+    app.dependency_overrides[get_kakao_client] = lambda: FakeKakaoClient()
+    app.dependency_overrides[get_user_repository] = lambda: FakeUserRepository()
+    app.dependency_overrides[get_result_repository] = lambda: FakeResultRepository()
+    with TestClient(app, base_url="https://testserver") as client:
+        yield client
+    app.dependency_overrides.pop(get_settings, None)
+    app.dependency_overrides.pop(get_kakao_client, None)
+    app.dependency_overrides.pop(get_user_repository, None)
+    app.dependency_overrides.pop(get_result_repository, None)
+
+
+def test_marks_login_cookies_secure_in_production(production_auth_client: TestClient) -> None:
+    started = production_auth_client.get("/api/auth/kakao/login", follow_redirects=False)
+    state_cookie = next(
+        value
+        for value in started.headers.get_list("set-cookie")
+        if value.startswith("pakit_oauth_state=")
+    )
+    state = parse_qs(urlparse(started.headers["location"]).query)["state"][0]
+
+    completed = production_auth_client.get(
+        "/api/auth/kakao/callback",
+        params={"code": "authorization-code", "state": state},
+        follow_redirects=False,
+    )
+    session_cookie = next(
+        value
+        for value in completed.headers.get_list("set-cookie")
+        if value.startswith("pakit_session=")
+    )
+
+    assert completed.status_code == 307
+    for cookie in (state_cookie, session_cookie):
+        assert "Secure" in cookie
+        assert "HttpOnly" in cookie
+        assert "SameSite=lax" in cookie
+
+
 def test_ignores_external_login_return_url(
     auth_client: tuple[TestClient, FakeUserRepository, FakeResultRepository],
 ) -> None:

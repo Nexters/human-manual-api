@@ -65,7 +65,7 @@ async def create_romantic_report(
     _validate_generated_content(generated.content)
     return await repository.save(
         RomanticReportToSave(
-            report_code=_new_report_code(),
+            report_code=new_report_code(),
             mine_result_code=command.mine_result_code,
             partner_result_code=command.partner_result_code,
             mine_gender=command.mine_gender,
@@ -104,7 +104,7 @@ def render_prompts(mine: RomanticProfile, partner: RomanticProfile) -> tuple[str
     return instructions, template
 
 
-def _new_report_code() -> str:
+def new_report_code() -> str:
     return secrets.token_urlsafe(9)[:12]
 
 

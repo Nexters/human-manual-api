@@ -1076,6 +1076,20 @@ def test_rejects_missing_answer() -> None:
     assert response.json()["error"]["code"] == "ASSESSMENT_ANSWERS_INVALID"
 
 
+def test_rejects_nickname_longer_than_the_limit() -> None:
+    payload = _valid_submission()
+    participant = payload["participant"]
+    assert isinstance(participant, dict)
+
+    participant["nickname"] = "가" * 20
+    accepted = client.post("/api/tests/submissions", json=payload)
+    participant["nickname"] = "가" * 21
+    rejected = client.post("/api/tests/submissions", json=payload)
+
+    assert accepted.status_code == 200
+    assert rejected.status_code == 422
+
+
 def test_rejects_duplicate_question_answer() -> None:
     payload = _valid_submission()
     answers = payload["answers"]

@@ -32,4 +32,3 @@ def test_admin_and_usage_tracking_are_disabled_by_default() -> None:
     assert settings.frontend_payment_redirect_url.endswith("/payments/kakaopay/complete")
     assert settings.session_secret is None
     assert settings.openai_timeout_seconds == 150
-    assert settings.romantic_report_beta_access_code is None
