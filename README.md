@@ -5,7 +5,7 @@
 
 **나를 하나의 장난감처럼 언박싱하고, 친구와 서로를 더 잘 이해하는 성향 테스트 서비스**
 
-[서비스 바로가기](https://pakit.kr) · [API 문서](https://api.pakit.kr/docs)
+[서비스 바로가기](https://pakit.kr) · [로컬 API 문서](http://localhost:8000/docs)
 
 </div>
 
@@ -220,8 +220,10 @@ src/pakit/
 `유료 결과` 탭을 추가로 제공합니다. 각 탭은 `/api/admin/payments`, `/api/admin/users`,
 `/api/admin/paid-reports` 목록·상세 API를 사용하며 기존 관리자 Basic 인증을 동일하게 요구합니다.
 
-서버 실행 후 [Swagger UI](http://localhost:8000/docs)에서 실제 요청·응답 예시와 에러 계약을
-확인할 수 있습니다.
+`PAKIT_ENVIRONMENT=local` 또는 `test`로 서버 실행 후
+[Swagger UI](http://localhost:8000/docs)에서 실제 요청·응답 예시와 에러 계약을 확인할 수 있습니다.
+`staging`과 `production`에서는 `/docs`, `/redoc`, `/openapi.json` 및 Swagger OAuth 리다이렉트
+경로를 등록하지 않아 404를 반환합니다. 실제 API의 인증·권한 검사는 별도로 유지합니다.
 
 ## 프로젝트 문서
 

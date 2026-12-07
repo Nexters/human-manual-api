@@ -17,11 +17,15 @@ from pakit.web.result_map import render_result_map
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    docs_enabled = settings.environment in {"local", "test"}
     application = FastAPI(
         root_path="",
         title=settings.app_name,
         version=__version__,
         debug=settings.debug,
+        docs_url="/docs" if docs_enabled else None,
+        redoc_url="/redoc" if docs_enabled else None,
+        openapi_url="/openapi.json" if docs_enabled else None,
         openapi_tags=[
             {
                 "name": "Test",
