@@ -55,7 +55,7 @@ COMPATIBILITY_RESPONSE_EXAMPLE: dict[str, Any] = {
         "score": 80,
         "title": "케미 게이지",
         "description": "닮은 부분은 편안하고, 다른 부분은 서로의 빈틈을 채워줘요.",
-        "tags": ["달라도 잘 맞아요", "아이디어가 통해요"],
+        "tags": ["아이디어가 통해요"],
     },
     "details": [
         {
@@ -148,9 +148,9 @@ class SynergyOutput(BaseModel):
     title: str = Field(description="고정 시너지 제목 '케미 게이지'")
     description: str = Field(description="최종 궁합 점수 구간별 설명")
     tags: list[str] = Field(
-        min_length=2,
-        max_length=2,
-        description="최종 궁합 점수 태그와 MBTI 조합 태그",
+        min_length=1,
+        max_length=1,
+        description="MBTI 조합 태그. 총점 구간 태그는 헤드라인과 겹쳐 내리지 않는다",
     )
 
 

@@ -326,23 +326,11 @@ CHEMISTRY_GAUGE_RANGES: dict[ChemistryGaugeBand, str] = {
     "manual": "0~63",
 }
 
-CHEMISTRY_GAUGE_COPY: dict[ChemistryGaugeBand, tuple[str, str]] = {
-    "excellent": (
-        "설명하지 않아도 서로 편한 방식을 자연스럽게 알아봐요.",
-        "찰떡 케미",
-    ),
-    "complementary": (
-        "닮은 부분은 편안하고, 다른 부분은 서로의 빈틈을 채워줘요.",
-        "달라도 잘 맞아요",
-    ),
-    "growing": (
-        "서로의 사용법을 알아갈수록 점점 편해지는 사이예요.",
-        "맞춰갈수록 좋아요",
-    ),
-    "manual": (
-        "서로 편한 방식이 달라, 각자의 사용법을 알아갈 시간이 필요해요.",
-        "설명서가 필요해요",
-    ),
+CHEMISTRY_GAUGE_COPY: dict[ChemistryGaugeBand, str] = {
+    "excellent": "설명하지 않아도 서로 편한 방식을 자연스럽게 알아봐요.",
+    "complementary": "닮은 부분은 편안하고, 다른 부분은 서로의 빈틈을 채워줘요.",
+    "growing": "서로의 사용법을 알아갈수록 점점 편해지는 사이예요.",
+    "manual": "서로 편한 방식이 달라, 각자의 사용법을 알아갈 시간이 필요해요.",
 }
 
 RELATIONSHIP_STRENGTH_COPY: dict[tuple[DimensionKey, StrengthBand], str] = {
@@ -993,7 +981,7 @@ def build_compatibility(
     mine_profile = mine.compatibility_profile
     friend_profile = friend.compatibility_profile
     assert mine_profile is not None and friend_profile is not None
-    synergy_description, synergy_tag = CHEMISTRY_GAUGE_COPY[_chemistry_gauge_band(scores.total)]
+    synergy_description = CHEMISTRY_GAUGE_COPY[_chemistry_gauge_band(scores.total)]
     headline, description = compatibility_headline(scores.total)
     mine_tip = _personal_tip(mine, friend)
     friend_tip = _personal_tip(friend, mine)
@@ -1007,7 +995,7 @@ def build_compatibility(
             score=scores.total,
             title="케미 게이지",
             description=synergy_description,
-            tags=(synergy_tag, _mbti_tag(mine_profile.mbti, friend_profile.mbti)),
+            tags=(_mbti_tag(mine_profile.mbti, friend_profile.mbti),),
         ),
         details=_compatibility_details(mine, friend, scores),
         tips=(

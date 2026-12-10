@@ -695,13 +695,12 @@ Q06은 사용자가 고른 걸 그대로, 첫 슬롯은 MBTI T/F×표현방식, 
         ],
     )
     gauge_table = table(
-        ["총점", "고정 제목", "설명", "첫 태그"],
+        ["총점", "고정 제목", "설명"],
         [
             [
                 score_range,
                 "<b>케미 게이지</b>",
-                esc(cs.CHEMISTRY_GAUGE_COPY[band][0]),
-                esc(cs.CHEMISTRY_GAUGE_COPY[band][1]),
+                esc(cs.CHEMISTRY_GAUGE_COPY[band]),
             ]
             for band, score_range in cs.CHEMISTRY_GAUGE_RANGES.items()
         ],

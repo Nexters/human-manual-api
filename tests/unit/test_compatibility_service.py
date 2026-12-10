@@ -263,34 +263,30 @@ def test_synergy_uses_total_score_while_relationship_tip_uses_strongest_dimensio
         result.synergy.description
         == "서로 편한 방식이 달라, 각자의 사용법을 알아갈 시간이 필요해요."
     )
-    assert result.synergy.tags[0] == "설명서가 필요해요"
+    assert result.synergy.tags == ("공감과 해결의 조합",)
     assert result.relationship_tip.description.startswith(
         "지은님과 선우님은 서로 원하는 위로법을 알아가는 중이에요."
     )
 
 
 @pytest.mark.parametrize(
-    ("score", "description", "tag"),
+    ("score", "description"),
     [
         (
             88,
             "설명하지 않아도 서로 편한 방식을 자연스럽게 알아봐요.",
-            "찰떡 케미",
         ),
         (
             76,
             "닮은 부분은 편안하고, 다른 부분은 서로의 빈틈을 채워줘요.",
-            "달라도 잘 맞아요",
         ),
         (
             64,
             "서로의 사용법을 알아갈수록 점점 편해지는 사이예요.",
-            "맞춰갈수록 좋아요",
         ),
         (
             63,
             "서로 편한 방식이 달라, 각자의 사용법을 알아갈 시간이 필요해요.",
-            "설명서가 필요해요",
         ),
     ],
 )
@@ -298,7 +294,6 @@ def test_synergy_copy_follows_total_score_band(
     monkeypatch: pytest.MonkeyPatch,
     score: int,
     description: str,
-    tag: str,
 ) -> None:
     mine = _result(
         code="mine0001",
@@ -328,7 +323,7 @@ def test_synergy_copy_follows_total_score_band(
 
     assert result.synergy.score == score
     assert result.synergy.description == description
-    assert result.synergy.tags[0] == tag
+    assert result.synergy.tags == ("공감과 해결의 조합",)
 
 
 def test_personal_tips_use_the_other_persons_extreme_attachment_direction() -> None:
