@@ -10,26 +10,27 @@ class DistributionItem(BaseModel):
     ratio: float
 
 
-class DashboardCounts(BaseModel):
-    today_results: int
-    seven_day_results: int
-    thirty_day_results: int
-    total_results: int
-    today_compatibility: int
-    seven_day_compatibility: int
+class DashboardMetrics(BaseModel):
+    new_results: int = Field(description="기간에 새로 생성된 결과 수")
+    converted_results: int = Field(
+        description="신규 결과 중 지금까지 궁합(내 쪽·친구 쪽 무관)에 한 번이라도 나온 결과 수"
+    )
+    conversion_rate: float | None = Field(description="converted_results / new_results (%)")
+    compatibility_people: int = Field(description="기간에 열린 궁합에 등장한 서로 다른 결과 수")
+    compatibility_pairs: int = Field(description="기간에 열린 서로 다른 두 결과 조합 수")
+    result_views: int = Field(description="기간의 결과 페이지 조회 수")
 
 
-class TrendPoint(BaseModel):
+class DashboardDay(DashboardMetrics):
     date: date
-    results: int
-    views: int
-    compatibility: int
 
 
 class AdminDashboardOutput(BaseModel):
-    counts: DashboardCounts
-    experience_ratio: float | None
-    trend: list[TrendPoint]
+    date_from: date
+    date_to: date
+    total_results: int
+    summary: DashboardMetrics
+    daily: list[DashboardDay]
     top_mbti: list[DistributionItem]
     top_characters: list[DistributionItem]
     top_tags: list[DistributionItem]

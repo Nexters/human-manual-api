@@ -32,9 +32,11 @@ from pakit.api.schemas.romantic_reports import RomanticReportCreateInput, Romant
 from pakit.core.config import get_settings
 from pakit.services.admin_repository import AdminRepository
 from pakit.services.admin_service import (
+    DashboardRangeError,
     build_compatibility_analytics,
     build_dashboard,
     build_result_analytics,
+    dashboard_date_range,
     filter_admin_paid_reports,
     filter_admin_payments,
     filter_admin_users,
@@ -72,12 +74,19 @@ router = APIRouter(
 @router.get("/dashboard", response_model=AdminDashboardOutput)
 async def get_admin_dashboard(
     repository: Annotated[AdminRepository, Depends(get_admin_repository)],
+    date_from: date | None = None,
+    date_to: date | None = None,
 ) -> AdminDashboardOutput:
+    try:
+        start, end = dashboard_date_range(date_from, date_to)
+    except DashboardRangeError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
     return AdminDashboardOutput.model_validate(
         build_dashboard(
             await repository.list_results(),
             await repository.list_usage_events(),
-            tracking_started_at=get_settings().usage_tracking_started_at,
+            date_from=start,
+            date_to=end,
         )
     )
 

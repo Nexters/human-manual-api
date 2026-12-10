@@ -364,72 +364,129 @@ def build_compatibility_analytics(
     }
 
 
+DASHBOARD_DEFAULT_DAYS = 7
+DASHBOARD_MAX_DAYS = 366
+
+
+class DashboardRangeError(ValueError):
+    pass
+
+
+def dashboard_date_range(
+    date_from: date | None,
+    date_to: date | None,
+    *,
+    now: datetime | None = None,
+) -> tuple[date, date]:
+    today = _aware(now or datetime.now(UTC)).astimezone(SEOUL).date()
+    end = date_to or today
+    start = date_from or end - timedelta(days=DASHBOARD_DEFAULT_DAYS - 1)
+    if start > end:
+        raise DashboardRangeError("시작일이 종료일보다 늦습니다.")
+    if (end - start).days + 1 > DASHBOARD_MAX_DAYS:
+        raise DashboardRangeError(f"기간은 최대 {DASHBOARD_MAX_DAYS}일까지 조회할 수 있습니다.")
+    return start, end
+
+
+def _seoul_day(value: datetime) -> date:
+    return _aware(value).astimezone(SEOUL).date()
+
+
+def _ratio(part: int, total: int) -> float | None:
+    return round(part / total * 100, 1) if total else None
+
+
+def _period_metrics(
+    new_codes: set[str],
+    compatibility_events: list[StoredUsageEvent],
+    view_count: int,
+    converted_codes: set[str],
+) -> dict[str, Any]:
+    pairs = _unique_compatibility_pairs(compatibility_events)
+    converted = len(new_codes & converted_codes)
+    return {
+        "new_results": len(new_codes),
+        "converted_results": converted,
+        "conversion_rate": _ratio(converted, len(new_codes)),
+        "compatibility_people": len({code for pair in pairs for code in pair}),
+        "compatibility_pairs": len(pairs),
+        "result_views": view_count,
+    }
+
+
 def build_dashboard(
     results: list[StoredResult],
     events: list[StoredUsageEvent],
     *,
-    tracking_started_at: datetime | None,
-    now: datetime | None = None,
+    date_from: date,
+    date_to: date,
 ) -> dict[str, Any]:
-    current = _aware(now or datetime.now(UTC))
-    today = current.astimezone(SEOUL).date()
+    """Period dashboard.
 
-    def since(days: int) -> datetime:
-        start_date = today - timedelta(days=days - 1)
-        return datetime.combine(start_date, time.min, SEOUL).astimezone(UTC)
-
+    `converted_results` counts results created in the period that have appeared on either side
+    of any compatibility up to now, regardless of when that compatibility happened.
+    """
     compatibility_events = [
-        event for event in events if event.event_name == "compatibility_completed"
+        event
+        for event in events
+        if event.event_name == "compatibility_completed" and event.related_result_code is not None
     ]
-    result_analytics = build_result_analytics(results)
-    compatibility_analytics = build_compatibility_analytics(
-        results, events, tracking_started_at=tracking_started_at
+    converted_codes = {
+        code for pair in _unique_compatibility_pairs(compatibility_events) for code in pair
+    }
+    days = [date_from + timedelta(days=offset) for offset in range((date_to - date_from).days + 1)]
+    new_codes_by_day: dict[date, set[str]] = {day: set() for day in days}
+    period_results: list[StoredResult] = []
+    for result in results:
+        day = _seoul_day(result.created_at)
+        if day in new_codes_by_day:
+            new_codes_by_day[day].add(result.result_code)
+            period_results.append(result)
+    compatibility_by_day: dict[date, list[StoredUsageEvent]] = {day: [] for day in days}
+    for event in compatibility_events:
+        day = _seoul_day(event.occurred_at)
+        if day in compatibility_by_day:
+            compatibility_by_day[day].append(event)
+    views_by_day: Counter[date] = Counter(
+        _seoul_day(event.occurred_at) for event in events if event.event_name == "result_viewed"
     )
-    trend: list[dict[str, Any]] = []
-    for offset in range(6, -1, -1):
-        day = today - timedelta(days=offset)
-        trend.append(
-            {
-                "date": day,
-                "results": sum(
-                    _aware(result.created_at).astimezone(SEOUL).date() == day for result in results
-                ),
-                "views": sum(
-                    event.event_name == "result_viewed"
-                    and _aware(event.occurred_at).astimezone(SEOUL).date() == day
-                    for event in events
-                ),
-                "compatibility": len(
-                    _unique_compatibility_pairs(
-                        event
-                        for event in events
-                        if _aware(event.occurred_at).astimezone(SEOUL).date() == day
-                    )
-                ),
-            }
-        )
-    combinations = compatibility_analytics["mbti_combinations"][:5]
+    daily = [
+        {
+            "date": day,
+            **_period_metrics(
+                new_codes_by_day[day],
+                compatibility_by_day[day],
+                views_by_day[day],
+                converted_codes,
+            ),
+        }
+        for day in days
+    ]
+    period_compatibility = [event for day in days for event in compatibility_by_day[day]]
+    summary = _period_metrics(
+        {result.result_code for result in period_results},
+        period_compatibility,
+        sum(views_by_day[day] for day in days),
+        converted_codes,
+    )
+    result_by_code = {result.result_code: result for result in results}
+    combinations: list[str] = []
+    for first, second in _unique_compatibility_pairs(period_compatibility):
+        mbtis = [
+            _mbti(found) if (found := result_by_code.get(code)) else None
+            for code in (first, second)
+        ]
+        if mbtis[0] and mbtis[1]:
+            combinations.append(" x ".join(sorted((mbtis[0], mbtis[1]))))
+    result_analytics = build_result_analytics(period_results)
     return {
-        "counts": {
-            "today_results": sum(_aware(r.created_at) >= since(1) for r in results),
-            "seven_day_results": sum(_aware(r.created_at) >= since(7) for r in results),
-            "thirty_day_results": sum(_aware(r.created_at) >= since(30) for r in results),
-            "total_results": len(results),
-            "today_compatibility": len(
-                _unique_compatibility_pairs(
-                    event for event in compatibility_events if _aware(event.occurred_at) >= since(1)
-                )
-            ),
-            "seven_day_compatibility": len(
-                _unique_compatibility_pairs(
-                    event for event in compatibility_events if _aware(event.occurred_at) >= since(7)
-                )
-            ),
-        },
-        "experience_ratio": compatibility_analytics["experience_ratio"],
-        "trend": trend,
+        "date_from": date_from,
+        "date_to": date_to,
+        "total_results": len(results),
+        "summary": summary,
+        "daily": daily,
         "top_mbti": result_analytics["mbti"][:5],
         "top_characters": result_analytics["characters"][:5],
         "top_tags": result_analytics["tags"][:5],
-        "top_compatibility_pairs": combinations,
+        "top_compatibility_pairs": distribution(combinations, 5),
     }

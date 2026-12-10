@@ -240,6 +240,7 @@ def test_admin_html_and_read_only_apis_show_results_and_conversion(
     friend_detail = client.get("/api/admin/results/RESULT02", auth=auth)
     analytics = client.get("/api/admin/analytics/compatibility", auth=auth)
     missing = client.get("/api/admin/results/UNKNOWN1", auth=auth)
+    inverted = client.get("/api/admin/dashboard?date_from=2026-12-10&date_to=2026-12-09", auth=auth)
 
     assert html.status_code == 200
     assert "Pakit Admin" in html.text
@@ -250,8 +251,9 @@ def test_admin_html_and_read_only_apis_show_results_and_conversion(
     assert html.headers["cache-control"] == "no-store"
     assert dashboard.status_code == 200
     assert dashboard.headers["cache-control"] == "no-store"
-    assert dashboard.json()["counts"]["total_results"] == 2
-    assert dashboard.json()["experience_ratio"] == 50.0
+    assert dashboard.json()["total_results"] == 2
+    assert len(dashboard.json()["daily"]) == 7
+    assert inverted.status_code == 422
     assert results.json()["items"][0]["nickname"] == "선우"
     assert results.json()["items"][0]["compatibility_count"] == 1
     assert results.json()["items"][1]["nickname"] == "해서니"

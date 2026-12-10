@@ -30,7 +30,10 @@ def render_admin_page(page: str, entity_id: str | None = None) -> str:
     form {{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}} pre {{white-space:pre-wrap;word-break:break-word;
       background:#0d0f15;border-radius:10px;padding:16px;max-height:70vh;overflow:auto}}
     .error {{color:#ff9da7}} .pill {{display:inline-block;padding:4px 8px;border-radius:99px;background:#282d3d;
-      margin:2px;font-size:12px}} @media(max-width:700px){{header{{display:block}}nav{{margin-top:10px}}}}
+      margin:2px;font-size:12px}} .hint {{color:var(--muted);font-size:12px;margin-top:8px;line-height:1.5}}
+    .card.main {{border-color:var(--accent);background:#232845}} .card.main .value {{font-size:36px;color:var(--accent)}}
+    button.ghost {{background:#151823}} tfoot td {{font-weight:700;border-top:2px solid var(--line)}} td.conv,th.conv {{background:#232845}} td.rate {{color:var(--accent);font-weight:800}}
+    .split {{border-left:1px solid var(--line)}} th.group {{color:var(--text);font-size:12px;border-bottom:none}} @media(max-width:700px){{header{{display:block}}nav{{margin-top:10px}}}}
   </style>
 </head>
 <body>
@@ -47,10 +50,36 @@ const money = (value,currency='KRW') => `${{Number(value).toLocaleString('ko-KR'
 const linkPills = (values,prefix) => values.length ? values.map(value=>`<a class="pill" href="${{prefix}}${{encodeURIComponent(value)}}">${{esc(value)}}</a>`).join('') : '-';
 async function api(path, options) {{ const response = await fetch(path, options); if(!response.ok) throw new Error(`${{response.status}} ${{await response.text()}}`); return response.json(); }}
 function dist(title, items) {{ return `<section class="panel"><h2>${{esc(title)}}</h2>${{items.length ? items.map(x=>`<div>${{esc(x.key)}} <b>${{x.count}}</b> <span class="label">(${{x.ratio}}%)</span></div>`).join('') : '<p class="label">데이터 없음</p>'}}</section>`; }}
-async function dashboard() {{ const d=await api('/api/admin/dashboard'); app.innerHTML=`<h1>운영 대시보드</h1><div class="cards">
-  ${{[['오늘 결과',d.counts.today_results],['7일 결과',d.counts.seven_day_results],['30일 결과',d.counts.thirty_day_results],['누적 결과',d.counts.total_results],['오늘 궁합',d.counts.today_compatibility],['7일 궁합',d.counts.seven_day_compatibility],['궁합 경험 비율',pct(d.experience_ratio)]].map(([l,v])=>`<div class="card"><div class="label">${{l}}</div><div class="value">${{v}}</div></div>`).join('')}}</div>
-  <h2>최근 7일 추이</h2><div class="panel scroll"><table><thead><tr><th>날짜</th><th>결과</th><th>조회</th><th>궁합</th></tr></thead><tbody>${{d.trend.map(x=>`<tr><td>${{x.date}}</td><td>${{x.results}}</td><td>${{x.views}}</td><td>${{x.compatibility}}</td></tr>`).join('')}}</tbody></table></div>
-  <div class="grid">${{dist('MBTI 상위',d.top_mbti)}}${{dist('장난감 상위',d.top_characters)}}${{dist('키워드 상위',d.top_tags)}}${{dist('궁합 조합 상위',d.top_compatibility_pairs)}}</div>`; }}
+const seoulToday = () => new Date().toLocaleDateString('sv-SE',{{timeZone:'Asia/Seoul'}});
+const shiftDay = (iso,days) => {{ const d=new Date(iso+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()+days); return d.toISOString().slice(0,10); }};
+const num = value => Number(value).toLocaleString('ko-KR');
+const rate = value => value == null ? '-' : `${{value}}%`;
+function metricCells(x) {{ return `<td class="conv">${{num(x.new_results)}}</td><td class="conv">${{num(x.converted_results)}}</td><td class="conv rate">${{rate(x.conversion_rate)}}</td><td class="split">${{num(x.compatibility_people)}}</td><td>${{num(x.compatibility_pairs)}}</td><td>${{num(x.result_views)}}</td>`; }}
+async function dashboard(query=location.search) {{
+  const d=await api('/api/admin/dashboard?'+new URLSearchParams(query)); const s=d.summary;
+  const card=(label,value,hint,main='')=>`<div class="card ${{main}}"><div class="label">${{label}}</div><div class="value">${{value}}</div><div class="hint">${{hint}}</div></div>`;
+  app.innerHTML=`<h1>운영 대시보드</h1>
+  <form id="period"><input name="date_from" type="date" value="${{esc(d.date_from)}}"><input name="date_to" type="date" value="${{esc(d.date_to)}}"><button>조회</button>
+    <button type="button" class="ghost" data-days="1">오늘</button><button type="button" class="ghost" data-days="7">최근 7일</button><button type="button" class="ghost" data-days="30">최근 30일</button></form>
+  <p class="label">${{esc(d.date_from)}} ~ ${{esc(d.date_to)}} (서울 기준) · 누적 결과 ${{num(d.total_results)}}건</p>
+  <div class="cards">
+    ${{card('신규 → 궁합 전환',rate(s.conversion_rate),`기간에 결과를 만든 ${{num(s.new_results)}}명 중 <b>${{num(s.converted_results)}}명</b>이 지금까지 궁합을 한 번 이상 봤어요`,'main')}}
+    ${{card('신규 결과',`${{num(s.new_results)}}명`,'기간에 테스트를 완료한 사람')}}
+    ${{card('궁합 본 사람',`${{num(s.compatibility_people)}}명`,'기간에 열린 궁합에 나온 서로 다른 사람 (신규·기존, 내 쪽·친구 쪽 모두)')}}
+    ${{card('궁합 쌍',`${{num(s.compatibility_pairs)}}쌍`,'기간에 열린 서로 다른 두 사람 조합 (A→B, B→A, 재방문 모두 1쌍)')}}
+    ${{card('결과 조회',`${{num(s.result_views)}}회`,'결과 페이지가 열린 횟수')}}
+  </div>
+  <h2>일별</h2><div class="panel scroll"><table><thead><tr><th></th><th class="conv group" colspan="3">신규 → 궁합 전환</th><th class="split group" colspan="3">그날 궁합·조회 활동</th></tr><tr><th>날짜</th><th class="conv">신규 결과</th><th class="conv">그중 궁합 본 사람</th><th class="conv">전환율</th><th class="split">궁합 본 사람</th><th>궁합 쌍</th><th>결과 조회</th></tr></thead>
+  <tbody>${{d.daily.slice().reverse().map(x=>`<tr><td>${{esc(x.date)}}</td>${{metricCells(x)}}</tr>`).join('')}}</tbody>
+  <tfoot><tr class="total"><td>기간 전체</td>${{metricCells(s)}}</tr></tfoot></table>
+  <p class="hint">· 전환은 그날 만든 결과가 <b>지금까지</b> 궁합에 나온 적이 있는지 보는 값이라, 최근 날짜는 시간이 지나며 올라갈 수 있어요.<br>· 같은 사람·쌍이 여러 날에 나올 수 있어서 궁합 본 사람·궁합 쌍은 일별 합과 기간 전체 값이 다를 수 있어요.</p></div>
+  <h2>기간 분포 <span class="label">신규 결과·기간 궁합 기준</span></h2>
+  <div class="grid">${{dist('MBTI 상위',d.top_mbti)}}${{dist('장난감 상위',d.top_characters)}}${{dist('키워드 상위',d.top_tags)}}${{dist('궁합 조합 상위',d.top_compatibility_pairs)}}</div>`;
+  const form=document.querySelector('#period');
+  const load=params=>{{ history.replaceState(null,'','?'+params); dashboard('?'+params).catch(error=>{{app.innerHTML=`<p class="error">불러오지 못했습니다: ${{esc(error.message)}}</p>`}}); }};
+  form.addEventListener('submit',event=>{{ event.preventDefault(); load(new URLSearchParams(new FormData(form))); }});
+  form.querySelectorAll('[data-days]').forEach(button=>button.addEventListener('click',()=>{{ const to=seoulToday(); load(new URLSearchParams({{date_from:shiftDay(to,1-Number(button.dataset.days)),date_to:to}})); }}));
+}}
 async function results(query='') {{
   const params = new URLSearchParams(query);
   const d = await api('/api/admin/results?' + params);

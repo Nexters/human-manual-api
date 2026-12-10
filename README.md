@@ -116,7 +116,8 @@ PAKIT_ADMIN_PASSWORD=충분히-긴-임의의-비밀번호
 PAKIT_USAGE_TRACKING_STARTED_AT=2026-08-20T18:00:00+09:00
 ```
 
-- `/admin`: 생성 결과·고유 결과 코드 조합 기준 궁합 현황과 최근 7일 추이
+- `/admin`: 날짜 범위(기본 최근 7일)의 신규 결과 → 궁합 전환율, 궁합 본 사람·쌍, 조회 수와 일별 표
+  (`GET /api/admin/dashboard?date_from=2026-12-08&date_to=2026-12-10`)
 - `/admin/results`: 전체 결과 검색, 고유 궁합 상대 수와 상세 스냅샷
 - `/admin/analytics`: 궁합 도달 결과·비율과 MBTI·장난감·키워드·성향·고유 궁합 조합 분포
 
