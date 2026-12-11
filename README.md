@@ -203,6 +203,7 @@ src/pakit/
 | `GET`  | `/api/results/{result_code}`                       | 저장된 결과 조회               |
 | `GET`  | `/api/results/{result_code}/compatibility-ranking` | 내 코드의 케미 점수 랭킹 조회  |
 | `GET`  | `/api/compatibility?mine={code}&friend={code}`     | 두 결과의 친구 궁합 조회       |
+| `POST` | `/api/compatibility/report-purchase-click`         | 관계 설명서 결제 버튼 클릭 기록 |
 | `POST` | `/api/relationship-reports/romantic`               | AI 연인 관계 설명서 생성        |
 | `POST` | `/api/payments/kakaopay/ready`                    | 카카오페이 단건결제 준비        |
 | `GET`  | `/api/payments/kakaopay`                          | 내 결제 완료 목록 조회          |

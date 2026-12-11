@@ -17,6 +17,7 @@ from pakit.api.schemas.compatibility import (
     COMPATIBILITY_RESPONSE_EXAMPLE,
     CompatibilityOutput,
     CompatibilityRankingOutput,
+    ReportPurchaseClickInput,
 )
 from pakit.api.schemas.image_urls import absolute_image_url
 from pakit.services.compatibility_ranking_service import (
@@ -34,7 +35,10 @@ from pakit.services.compatibility_service import (
 from pakit.services.payment_service import PaymentRepository, get_relationship_report_access
 from pakit.services.result_repository import ResultRepository
 from pakit.services.usage_event_repository import CompatibilityEventReader, UsageEventRepository
-from pakit.services.usage_tracking_service import record_compatibility_completed
+from pakit.services.usage_tracking_service import (
+    record_compatibility_completed,
+    record_report_purchase_clicked,
+)
 from pakit.services.user_repository import StoredUser
 
 router = APIRouter(prefix="/compatibility", tags=["Compatibility"])
@@ -116,6 +120,44 @@ async def get_compatibility(
         public_base_url=str(request.base_url),
         relationship_report=asdict(access),
     )
+
+
+@router.post(
+    "/report-purchase-click",
+    status_code=204,
+    summary="관계 설명서 결제 버튼 클릭 기록",
+    description=(
+        "궁합 화면에서 관계 설명서 결제 버튼을 누른 순간을 기록합니다. "
+        "두 결과 코드를 함께 저장해 어느 쌍이 결제를 시도했는지 추적합니다."
+    ),
+    response_description="클릭을 기록함",
+    responses={
+        204: {"description": "클릭을 기록함"},
+        404: {"model": ErrorResponse, "description": "결과 코드를 찾을 수 없음"},
+    },
+)
+async def record_report_purchase_click(
+    payload: ReportPurchaseClickInput,
+    repository: Annotated[ResultRepository, Depends(get_result_repository)],
+    usage_repository: Annotated[UsageEventRepository, Depends(get_usage_event_repository)],
+) -> Response:
+    """관계 설명서 결제 버튼 클릭을 사용 기록으로 남깁니다."""
+    if await repository.get(payload.mine) is None or await repository.get(payload.friend) is None:
+        return JSONResponse(
+            status_code=404,
+            content={
+                "error": {
+                    "code": "COMPATIBILITY_NOT_FOUND",
+                    "message": "친구 궁합 결과를 찾을 수 없습니다.",
+                }
+            },
+        )
+    await record_report_purchase_clicked(
+        usage_repository,
+        mine_result_code=payload.mine,
+        partner_result_code=payload.friend,
+    )
+    return Response(status_code=204)
 
 
 @ranking_router.get(

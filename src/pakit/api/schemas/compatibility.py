@@ -275,3 +275,10 @@ class CompatibilityRankingOutput(BaseModel):
     rankings: list[CompatibilityRankingItemOutput] = Field(
         description="점수 내림차순의 고유 상대 목록"
     )
+
+
+class ReportPurchaseClickInput(BaseModel):
+    """관계 설명서 결제 버튼 클릭 기록 요청입니다."""
+
+    mine: str = Field(min_length=1, max_length=8, description="내 테스트 결과 코드")
+    friend: str = Field(min_length=1, max_length=8, description="친구 테스트 결과 코드")

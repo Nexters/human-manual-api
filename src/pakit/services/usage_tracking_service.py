@@ -34,3 +34,19 @@ async def record_compatibility_completed(
         )
     except Exception:
         logger.exception("Failed to record compatibility_completed usage event")
+
+
+async def record_report_purchase_clicked(
+    repository: UsageEventRepository,
+    *,
+    mine_result_code: str,
+    partner_result_code: str,
+) -> None:
+    try:
+        await repository.record(
+            event_name="report_purchase_clicked",
+            result_code=mine_result_code,
+            related_result_code=partner_result_code,
+        )
+    except Exception:
+        logger.exception("Failed to record report_purchase_clicked usage event")

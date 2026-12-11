@@ -2,7 +2,11 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal, Protocol
 
-UsageEventName = Literal["result_viewed", "compatibility_completed"]
+UsageEventName = Literal[
+    "result_viewed",
+    "compatibility_completed",
+    "report_purchase_clicked",
+]
 
 
 @dataclass(frozen=True)

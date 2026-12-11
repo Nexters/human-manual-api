@@ -1264,3 +1264,43 @@ def test_rejects_unknown_mbti() -> None:
     response = client.post("/api/tests/submissions", json=payload)
 
     assert response.status_code == 422
+
+
+def test_records_report_purchase_click_for_two_saved_results() -> None:
+    mine = client.post("/api/tests/submissions", json=ASSESSMENT_SUBMISSION_EXAMPLE)
+    friend_payload = _valid_submission()
+    friend_payload["participant"] = {"nickname": "선우"}
+    friend = client.post("/api/tests/submissions", json=friend_payload)
+    assert mine.status_code == friend.status_code == 200
+
+    response = client.post(
+        "/api/compatibility/report-purchase-click",
+        json={
+            "mine": mine.json()["result_code"],
+            "friend": friend.json()["result_code"],
+        },
+    )
+
+    assert response.status_code == 204
+
+
+def test_rejects_report_purchase_click_for_unknown_result_code() -> None:
+    mine = client.post("/api/tests/submissions", json=ASSESSMENT_SUBMISSION_EXAMPLE)
+    assert mine.status_code == 200
+
+    response = client.post(
+        "/api/compatibility/report-purchase-click",
+        json={"mine": mine.json()["result_code"], "friend": "noSuch01"},
+    )
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "COMPATIBILITY_NOT_FOUND"
+
+
+def test_rejects_report_purchase_click_with_oversized_result_code() -> None:
+    response = client.post(
+        "/api/compatibility/report-purchase-click",
+        json={"mine": "waytoolongcode", "friend": "alsotoolong"},
+    )
+
+    assert response.status_code == 422

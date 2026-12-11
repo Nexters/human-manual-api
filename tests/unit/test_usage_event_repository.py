@@ -80,3 +80,31 @@ def test_lists_compatibility_events_for_either_side_of_a_pair() -> None:
         assert [event.score for event in events] == [0, 100]
 
     asyncio.run(run())
+
+
+def test_persists_report_purchase_click_with_both_result_codes() -> None:
+    async def run() -> None:
+        engine = create_async_engine("sqlite+aiosqlite://")
+        async with engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+
+        sessions = async_sessionmaker(engine, expire_on_commit=False)
+        async with sessions() as session:
+            await SqlAlchemyUsageEventRepository(session).record(
+                event_name="report_purchase_clicked",
+                result_code="c4xVtFXr",
+                related_result_code="RESULT02",
+            )
+
+        async with sessions() as session:
+            record = await session.scalar(select(BackendUsageEventRecord))
+
+        await engine.dispose()
+        assert record is not None
+        assert record.event_name == "report_purchase_clicked"
+        assert len(record.event_name) <= 32
+        assert record.result_code == "c4xVtFXr"
+        assert record.related_result_code == "RESULT02"
+        assert record.compatibility_score is None
+
+    asyncio.run(run())
