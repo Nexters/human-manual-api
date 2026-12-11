@@ -413,6 +413,8 @@ def _period_metrics(
     compatibility_events: list[StoredUsageEvent],
     view_count: int,
     converted_codes: set[str],
+    purchase_click_codes: set[str],
+    paid_order_count: int,
 ) -> dict[str, Any]:
     pairs = _unique_compatibility_pairs(compatibility_events)
     converted = len(new_codes & converted_codes)
@@ -423,12 +425,16 @@ def _period_metrics(
         "compatibility_people": len({code for pair in pairs for code in pair}),
         "compatibility_pairs": len(pairs),
         "result_views": view_count,
+        "purchase_clicks": len(purchase_click_codes),
+        "paid_orders": paid_order_count,
+        "payment_rate": _ratio(paid_order_count, len(purchase_click_codes)),
     }
 
 
 def build_dashboard(
     results: list[StoredResult],
     events: list[StoredUsageEvent],
+    payments: list[StoredAdminPayment],
     *,
     date_from: date,
     date_to: date,
@@ -462,6 +468,22 @@ def build_dashboard(
     views_by_day: Counter[date] = Counter(
         _seoul_day(event.occurred_at) for event in events if event.event_name == "result_viewed"
     )
+    purchase_codes_by_day: dict[date, set[str]] = {day: set() for day in days}
+    for event in events:
+        if event.event_name != "report_purchase_clicked":
+            continue
+        day = _seoul_day(event.occurred_at)
+        if day in purchase_codes_by_day:
+            purchase_codes_by_day[day].add(event.result_code)
+    # 승인 시점으로 센다. 운영자 테스트 계정은 목록과 같은 기준으로 뺀다.
+    paid_by_day: Counter[date] = Counter(
+        _seoul_day(payment.approved_at)
+        for payment in payments
+        if payment.status == "APPROVED"
+        and payment.approved_at is not None
+        and payment.user_id not in ADMIN_EXCLUDED_USER_IDS
+        and _seoul_day(payment.approved_at) in purchase_codes_by_day
+    )
     daily = [
         {
             "date": day,
@@ -470,6 +492,8 @@ def build_dashboard(
                 compatibility_by_day[day],
                 views_by_day[day],
                 converted_codes,
+                purchase_codes_by_day[day],
+                paid_by_day[day],
             ),
         }
         for day in days
@@ -480,6 +504,8 @@ def build_dashboard(
         period_compatibility,
         sum(views_by_day[day] for day in days),
         converted_codes,
+        {code for day in days for code in purchase_codes_by_day[day]},
+        sum(paid_by_day[day] for day in days),
     )
     result_by_code = {result.result_code: result for result in results}
     combinations: list[str] = []

@@ -19,6 +19,11 @@ class DashboardMetrics(BaseModel):
     compatibility_people: int = Field(description="기간에 열린 궁합에 등장한 서로 다른 결과 수")
     compatibility_pairs: int = Field(description="기간에 열린 서로 다른 두 결과 조합 수")
     result_views: int = Field(description="기간의 결과 페이지 조회 수")
+    purchase_clicks: int = Field(
+        description="기간에 관계 설명서 결제 버튼을 누른 서로 다른 결과 수"
+    )
+    paid_orders: int = Field(description="기간에 승인된 결제 수 (운영자 테스트 계정 제외)")
+    payment_rate: float | None = Field(description="paid_orders / purchase_clicks (%)")
 
 
 class DashboardDay(DashboardMetrics):

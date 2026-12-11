@@ -85,6 +85,7 @@ async def get_admin_dashboard(
         build_dashboard(
             await repository.list_results(),
             await repository.list_usage_events(),
+            await repository.list_payments(),
             date_from=start,
             date_to=end,
         )

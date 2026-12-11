@@ -54,7 +54,7 @@ const seoulToday = () => new Date().toLocaleDateString('sv-SE',{{timeZone:'Asia/
 const shiftDay = (iso,days) => {{ const d=new Date(iso+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()+days); return d.toISOString().slice(0,10); }};
 const num = value => Number(value).toLocaleString('ko-KR');
 const rate = value => value == null ? '-' : `${{value}}%`;
-function metricCells(x) {{ return `<td class="conv">${{num(x.new_results)}}</td><td class="conv">${{num(x.converted_results)}}</td><td class="conv rate">${{rate(x.conversion_rate)}}</td><td class="split">${{num(x.compatibility_people)}}</td><td>${{num(x.compatibility_pairs)}}</td><td>${{num(x.result_views)}}</td>`; }}
+function metricCells(x) {{ return `<td class="conv">${{num(x.new_results)}}</td><td class="conv">${{num(x.converted_results)}}</td><td class="conv rate">${{rate(x.conversion_rate)}}</td><td class="split">${{num(x.compatibility_people)}}</td><td>${{num(x.compatibility_pairs)}}</td><td>${{num(x.result_views)}}</td><td class="split">${{num(x.purchase_clicks)}}</td><td>${{num(x.paid_orders)}}</td><td class="rate">${{rate(x.payment_rate)}}</td>`; }}
 async function dashboard(query=location.search) {{
   const d=await api('/api/admin/dashboard?'+new URLSearchParams(query)); const s=d.summary;
   const card=(label,value,hint,main='')=>`<div class="card ${{main}}"><div class="label">${{label}}</div><div class="value">${{value}}</div><div class="hint">${{hint}}</div></div>`;
@@ -68,11 +68,13 @@ async function dashboard(query=location.search) {{
     ${{card('궁합 본 사람',`${{num(s.compatibility_people)}}명`,'기간에 열린 궁합에 나온 서로 다른 사람 (신규·기존, 내 쪽·친구 쪽 모두)')}}
     ${{card('궁합 쌍',`${{num(s.compatibility_pairs)}}쌍`,'기간에 열린 서로 다른 두 사람 조합 (A→B, B→A, 재방문 모두 1쌍)')}}
     ${{card('결과 조회',`${{num(s.result_views)}}회`,'결과 페이지가 열린 횟수')}}
+    ${{card('결제 버튼',`${{num(s.purchase_clicks)}}명`,'기간에 990원 결제 버튼을 누른 서로 다른 결과 수')}}
+    ${{card('결제 완료',`${{num(s.paid_orders)}}건`,`승인된 결제 (운영자 테스트 계정 제외) · 결제 버튼 대비 <b>${{rate(s.payment_rate)}}</b>`)}}
   </div>
-  <h2>일별</h2><div class="panel scroll"><table><thead><tr><th></th><th class="conv group" colspan="3">신규 → 궁합 전환</th><th class="split group" colspan="3">그날 궁합·조회 활동</th></tr><tr><th>날짜</th><th class="conv">신규 결과</th><th class="conv">그중 궁합 본 사람</th><th class="conv">전환율</th><th class="split">궁합 본 사람</th><th>궁합 쌍</th><th>결과 조회</th></tr></thead>
+  <h2>일별</h2><div class="panel scroll"><table><thead><tr><th></th><th class="conv group" colspan="3">신규 → 궁합 전환</th><th class="split group" colspan="3">그날 궁합·조회 활동</th><th class="split group" colspan="3">결제</th></tr><tr><th>날짜</th><th class="conv">신규 결과</th><th class="conv">그중 궁합 본 사람</th><th class="conv">전환율</th><th class="split">궁합 본 사람</th><th>궁합 쌍</th><th>결과 조회</th><th class="split">결제 버튼</th><th>결제 완료</th><th>결제 전환율</th></tr></thead>
   <tbody>${{d.daily.slice().reverse().map(x=>`<tr><td>${{esc(x.date)}}</td>${{metricCells(x)}}</tr>`).join('')}}</tbody>
   <tfoot><tr class="total"><td>기간 전체</td>${{metricCells(s)}}</tr></tfoot></table>
-  <p class="hint">· 전환은 그날 만든 결과가 <b>지금까지</b> 궁합에 나온 적이 있는지 보는 값이라, 최근 날짜는 시간이 지나며 올라갈 수 있어요.<br>· 같은 사람·쌍이 여러 날에 나올 수 있어서 궁합 본 사람·궁합 쌍은 일별 합과 기간 전체 값이 다를 수 있어요.</p></div>
+  <p class="hint">· 전환은 그날 만든 결과가 <b>지금까지</b> 궁합에 나온 적이 있는지 보는 값이라, 최근 날짜는 시간이 지나며 올라갈 수 있어요.<br>· 같은 사람·쌍이 여러 날에 나올 수 있어서 궁합 본 사람·궁합 쌍은 일별 합과 기간 전체 값이 다를 수 있어요.<br>· 결제 완료는 승인된 날로 세고, 결제 버튼을 누른 날과 다를 수 있어요. 결제 버튼은 2026-12-11부터 쌓이기 시작했어요.</p></div>
   <h2>기간 분포 <span class="label">신규 결과·기간 궁합 기준</span></h2>
   <div class="grid">${{dist('MBTI 상위',d.top_mbti)}}${{dist('장난감 상위',d.top_characters)}}${{dist('키워드 상위',d.top_tags)}}${{dist('궁합 조합 상위',d.top_compatibility_pairs)}}</div>`;
   const form=document.querySelector('#period');

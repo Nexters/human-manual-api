@@ -144,7 +144,9 @@ def test_dashboard_uses_seoul_calendar_day_boundary() -> None:
         _result("RESULT02", "INTJ", datetime(2026, 8, 20, 15, 0, tzinfo=UTC)),  # 08-21 00:00 KST
     ]
 
-    dashboard = build_dashboard(results, [], date_from=date(2026, 8, 21), date_to=date(2026, 8, 21))
+    dashboard = build_dashboard(
+        results, [], [], date_from=date(2026, 8, 21), date_to=date(2026, 8, 21)
+    )
 
     assert dashboard["summary"]["new_results"] == 1
     assert dashboard["daily"] == [
@@ -156,6 +158,9 @@ def test_dashboard_uses_seoul_calendar_day_boundary() -> None:
             "compatibility_people": 0,
             "compatibility_pairs": 0,
             "result_views": 0,
+            "purchase_clicks": 0,
+            "paid_orders": 0,
+            "payment_rate": None,
         }
     ]
     assert dashboard["total_results"] == 2
@@ -189,7 +194,7 @@ def test_dashboard_counts_conversion_people_and_unique_pairs() -> None:
     ]
 
     dashboard = build_dashboard(
-        results, events, date_from=date(2026, 12, 8), date_to=date(2026, 12, 10)
+        results, events, [], date_from=date(2026, 12, 8), date_to=date(2026, 12, 10)
     )
 
     by_day = {item["date"].day: item for item in dashboard["daily"]}
@@ -210,6 +215,9 @@ def test_dashboard_counts_conversion_people_and_unique_pairs() -> None:
         "compatibility_people": 4,
         "compatibility_pairs": 3,
         "result_views": 2,
+        "purchase_clicks": 0,
+        "paid_orders": 0,
+        "payment_rate": None,
     }
     assert {item["key"] for item in dashboard["top_compatibility_pairs"]} == {
         "ENTP x INTJ",
@@ -219,7 +227,7 @@ def test_dashboard_counts_conversion_people_and_unique_pairs() -> None:
 
 
 def test_dashboard_conversion_rate_is_none_without_new_results() -> None:
-    dashboard = build_dashboard([], [], date_from=date(2026, 12, 8), date_to=date(2026, 12, 9))
+    dashboard = build_dashboard([], [], [], date_from=date(2026, 12, 8), date_to=date(2026, 12, 9))
 
     assert dashboard["summary"]["conversion_rate"] is None
     assert len(dashboard["daily"]) == 2
@@ -290,7 +298,11 @@ def test_keyword_ratio_is_the_share_of_results_with_that_keyword() -> None:
 OPERATOR_USER_ID = 1
 
 
-def _payment(user_id: int) -> StoredAdminPayment:
+def _payment(
+    user_id: int,
+    approved_at: datetime | None = None,
+    status: str = "APPROVED",
+) -> StoredAdminPayment:
     return StoredAdminPayment(
         order_id=f"order_{user_id:016d}",
         user_id=user_id,
@@ -299,13 +311,13 @@ def _payment(user_id: int) -> StoredAdminPayment:
         product_payload={},
         amount=990,
         currency="KRW",
-        status="APPROVED",
+        status=status,
         kakaopay_tid=None,
         kakaopay_aid=None,
         payment_method_type=None,
         report_code=None,
         created_at=datetime(2026, 12, 9, 7, 40, tzinfo=UTC),
-        approved_at=None,
+        approved_at=approved_at,
     )
 
 
@@ -371,3 +383,54 @@ def test_keeps_paid_report_a_real_user_also_paid_for() -> None:
     reports = filter_admin_paid_reports([_paid_report(OPERATOR_USER_ID, 56)])
 
     assert [report.user_ids for report in reports] == [(OPERATOR_USER_ID, 56)]
+
+
+def test_dashboard_carries_the_funnel_through_to_payment() -> None:
+    made_at = datetime(2026, 12, 10, 3, 0, tzinfo=UTC)  # 12-10 KST
+    results = [
+        _result("RESULT01", "ENTP", made_at),
+        _result("RESULT02", "INTJ", made_at),
+    ]
+    events = [
+        _event("compatibility_completed", "RESULT01", made_at, friend="RESULT02", score=80),
+        # 같은 사람이 여러 번 눌러도 한 명으로 센다.
+        _event("report_purchase_clicked", "RESULT01", made_at, friend="RESULT02"),
+        _event("report_purchase_clicked", "RESULT01", made_at, friend="RESULT02"),
+        _event("report_purchase_clicked", "RESULT02", made_at, friend="RESULT01"),
+    ]
+    payments = [
+        _payment(56, approved_at=made_at),
+        # 운영자 테스트 결제는 결제 완료에서 뺀다.
+        _payment(OPERATOR_USER_ID, approved_at=made_at),
+    ]
+
+    dashboard = build_dashboard(
+        results, events, payments, date_from=date(2026, 12, 10), date_to=date(2026, 12, 10)
+    )
+
+    summary = dashboard["summary"]
+    assert summary["purchase_clicks"] == 2
+    assert summary["paid_orders"] == 1
+    assert summary["payment_rate"] == 50.0
+    assert dashboard["daily"][0]["purchase_clicks"] == 2
+    assert dashboard["daily"][0]["paid_orders"] == 1
+
+
+def test_dashboard_leaves_payment_rate_empty_without_purchase_clicks() -> None:
+    dashboard = build_dashboard(
+        [], [], [], date_from=date(2026, 12, 10), date_to=date(2026, 12, 10)
+    )
+
+    assert dashboard["summary"]["purchase_clicks"] == 0
+    assert dashboard["summary"]["payment_rate"] is None
+
+
+def test_dashboard_ignores_orders_that_stopped_before_approval() -> None:
+    # 결제창까지 갔다가 떠난 주문은 READY로 남는다. 결제 완료로 세면 안 된다.
+    payments = [_payment(80, status="READY"), _payment(56, status="CANCELED")]
+
+    dashboard = build_dashboard(
+        [], [], payments, date_from=date(2026, 12, 9), date_to=date(2026, 12, 9)
+    )
+
+    assert dashboard["summary"]["paid_orders"] == 0
