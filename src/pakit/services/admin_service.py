@@ -132,6 +132,7 @@ def filter_admin_payments(
     user_id: int | None = None,
     status: str | None = None,
     product_code: str | None = None,
+    include_test_accounts: bool = False,
 ) -> list[StoredAdminPayment]:
     start, end = seoul_date_range(date_from, date_to)
     return [
@@ -139,7 +140,7 @@ def filter_admin_payments(
         for payment in payments
         if _in_range(payment.created_at, start, end)
         and (order_id is None or order_id.casefold() in payment.order_id.casefold())
-        and payment.user_id not in ADMIN_EXCLUDED_USER_IDS
+        and (include_test_accounts or payment.user_id not in ADMIN_EXCLUDED_USER_IDS)
         and (user_id is None or payment.user_id == user_id)
         and (status is None or payment.status == status)
         and (product_code is None or payment.product_code == product_code)
@@ -150,11 +151,12 @@ def filter_admin_users(
     users: list[StoredAdminUser],
     *,
     user_id: int | None = None,
+    include_test_accounts: bool = False,
 ) -> list[StoredAdminUser]:
     return [
         user
         for user in users
-        if user.user_id not in ADMIN_EXCLUDED_USER_IDS
+        if (include_test_accounts or user.user_id not in ADMIN_EXCLUDED_USER_IDS)
         and (user_id is None or user.user_id == user_id)
     ]
 
@@ -166,6 +168,7 @@ def filter_admin_paid_reports(
     date_to: date | None = None,
     report_code: str | None = None,
     user_id: int | None = None,
+    include_test_accounts: bool = False,
 ) -> list[StoredAdminPaidReport]:
     start, end = seoul_date_range(date_from, date_to)
     return [
@@ -174,7 +177,8 @@ def filter_admin_paid_reports(
         if _in_range(report.created_at, start, end)
         and (report_code is None or report_code.casefold() in report.report_code.casefold())
         and (
-            not report.user_ids
+            include_test_accounts
+            or not report.user_ids
             or any(owner not in ADMIN_EXCLUDED_USER_IDS for owner in report.user_ids)
         )
         and (user_id is None or user_id in report.user_ids)

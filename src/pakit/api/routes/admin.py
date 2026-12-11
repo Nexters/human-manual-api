@@ -192,6 +192,7 @@ async def get_admin_payments(
     user_id: Annotated[int | None, Query(ge=1)] = None,
     status: str | None = None,
     product_code: str | None = None,
+    include_test_accounts: bool = False,
 ) -> AdminPaymentListOutput:
     payments = filter_admin_payments(
         await repository.list_payments(),
@@ -201,6 +202,7 @@ async def get_admin_payments(
         user_id=user_id,
         status=status,
         product_code=product_code,
+        include_test_accounts=include_test_accounts,
     )
     payments.sort(key=lambda payment: payment.created_at, reverse=True)
     total = len(payments)
@@ -301,8 +303,13 @@ async def get_admin_users(
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
     user_id: Annotated[int | None, Query(ge=1)] = None,
+    include_test_accounts: bool = False,
 ) -> AdminUserListOutput:
-    users = filter_admin_users(await repository.list_users(), user_id=user_id)
+    users = filter_admin_users(
+        await repository.list_users(),
+        user_id=user_id,
+        include_test_accounts=include_test_accounts,
+    )
     users.sort(key=lambda user: user.created_at, reverse=True)
     total = len(users)
     start = (page - 1) * page_size
@@ -346,6 +353,7 @@ async def get_admin_paid_reports(
     date_to: date | None = None,
     report_code: str | None = None,
     user_id: Annotated[int | None, Query(ge=1)] = None,
+    include_test_accounts: bool = False,
 ) -> AdminPaidReportListOutput:
     reports = filter_admin_paid_reports(
         await repository.list_paid_reports(),
@@ -353,6 +361,7 @@ async def get_admin_paid_reports(
         date_to=date_to,
         report_code=report_code,
         user_id=user_id,
+        include_test_accounts=include_test_accounts,
     )
     reports.sort(key=lambda report: report.created_at, reverse=True)
     total = len(reports)

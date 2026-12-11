@@ -434,3 +434,29 @@ def test_dashboard_ignores_orders_that_stopped_before_approval() -> None:
     )
 
     assert dashboard["summary"]["paid_orders"] == 0
+
+
+def test_shows_the_operator_test_account_when_asked_to_include_it() -> None:
+    payments = filter_admin_payments(
+        [_payment(OPERATOR_USER_ID), _payment(56)], include_test_accounts=True
+    )
+    users = filter_admin_users(
+        [_admin_user(OPERATOR_USER_ID), _admin_user(56)], include_test_accounts=True
+    )
+    reports = filter_admin_paid_reports(
+        [_paid_report(OPERATOR_USER_ID), _paid_report(56)], include_test_accounts=True
+    )
+
+    assert [payment.user_id for payment in payments] == [OPERATOR_USER_ID, 56]
+    assert [user.user_id for user in users] == [OPERATOR_USER_ID, 56]
+    assert [report.user_ids for report in reports] == [(OPERATOR_USER_ID,), (56,)]
+
+
+def test_including_test_accounts_still_honours_the_other_filters() -> None:
+    payments = filter_admin_payments(
+        [_payment(OPERATOR_USER_ID), _payment(56)],
+        user_id=OPERATOR_USER_ID,
+        include_test_accounts=True,
+    )
+
+    assert [payment.user_id for payment in payments] == [OPERATOR_USER_ID]
