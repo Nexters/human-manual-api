@@ -16,6 +16,8 @@ from pakit.services.admin_repository import (
 SEOUL = ZoneInfo("Asia/Seoul")
 AXIS_KEYS = ("attachment", "expression", "routine", "egen")
 BANDS = ((0, 24, "0~24"), (25, 49, "25~49"), (50, 74, "50~74"), (75, 100, "75~100"))
+# 운영자가 직접 테스트한 계정이라 관리자 목록에 섞이면 실제 사용자 수를 가린다.
+ADMIN_EXCLUDED_USER_IDS: frozenset[int] = frozenset({1})
 
 
 def _aware(value: datetime) -> datetime:
@@ -137,6 +139,7 @@ def filter_admin_payments(
         for payment in payments
         if _in_range(payment.created_at, start, end)
         and (order_id is None or order_id.casefold() in payment.order_id.casefold())
+        and payment.user_id not in ADMIN_EXCLUDED_USER_IDS
         and (user_id is None or payment.user_id == user_id)
         and (status is None or payment.status == status)
         and (product_code is None or payment.product_code == product_code)
@@ -148,7 +151,12 @@ def filter_admin_users(
     *,
     user_id: int | None = None,
 ) -> list[StoredAdminUser]:
-    return [user for user in users if user_id is None or user.user_id == user_id]
+    return [
+        user
+        for user in users
+        if user.user_id not in ADMIN_EXCLUDED_USER_IDS
+        and (user_id is None or user.user_id == user_id)
+    ]
 
 
 def filter_admin_paid_reports(
@@ -165,6 +173,10 @@ def filter_admin_paid_reports(
         for report in reports
         if _in_range(report.created_at, start, end)
         and (report_code is None or report_code.casefold() in report.report_code.casefold())
+        and (
+            not report.user_ids
+            or any(owner not in ADMIN_EXCLUDED_USER_IDS for owner in report.user_ids)
+        )
         and (user_id is None or user_id in report.user_ids)
     ]
 

@@ -2,13 +2,22 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
-from pakit.services.admin_repository import StoredResult, StoredUsageEvent
+from pakit.services.admin_repository import (
+    StoredAdminPaidReport,
+    StoredAdminPayment,
+    StoredAdminUser,
+    StoredResult,
+    StoredUsageEvent,
+)
 from pakit.services.admin_service import (
     DashboardRangeError,
     build_compatibility_analytics,
     build_dashboard,
     build_result_analytics,
     dashboard_date_range,
+    filter_admin_paid_reports,
+    filter_admin_payments,
+    filter_admin_users,
     filter_results,
     usage_counts,
 )
@@ -276,3 +285,89 @@ def test_keyword_ratio_is_the_share_of_results_with_that_keyword() -> None:
         "count": 2,
         "ratio": 100.0,
     }
+
+
+OPERATOR_USER_ID = 1
+
+
+def _payment(user_id: int) -> StoredAdminPayment:
+    return StoredAdminPayment(
+        order_id=f"order_{user_id:016d}",
+        user_id=user_id,
+        product_code="romantic-report-v1",
+        product_name="Pakit 연인 관계 설명서",
+        product_payload={},
+        amount=990,
+        currency="KRW",
+        status="APPROVED",
+        kakaopay_tid=None,
+        kakaopay_aid=None,
+        payment_method_type=None,
+        report_code=None,
+        created_at=datetime(2026, 12, 9, 7, 40, tzinfo=UTC),
+        approved_at=None,
+    )
+
+
+def _admin_user(user_id: int) -> StoredAdminUser:
+    return StoredAdminUser(
+        user_id=user_id,
+        created_at=datetime(2026, 12, 9, 7, 40, tzinfo=UTC),
+        last_logged_in_at=datetime(2026, 12, 9, 7, 40, tzinfo=UTC),
+        result_codes=(),
+        order_ids=(),
+        report_codes=(),
+        approved_payment_count=0,
+        total_paid_amount=0,
+    )
+
+
+def _paid_report(*user_ids: int) -> StoredAdminPaidReport:
+    return StoredAdminPaidReport(
+        report_code=f"report{user_ids[0]:02d}",
+        order_ids=(),
+        user_ids=user_ids,
+        mine_result_code="c4xVtFXr",
+        partner_result_code="wvhTx_5r",
+        mine_gender="female",
+        partner_gender="male",
+        prompt_version="romantic-prompt-2026-10-08.4",
+        profile_version="romantic-profile-2026-09-11.10",
+        model="gpt-5.6-terra",
+        input_snapshot={},
+        content="",
+        provider_response_id=None,
+        input_tokens=None,
+        output_tokens=None,
+        created_at=datetime(2026, 12, 9, 7, 40, tzinfo=UTC),
+    )
+
+
+def test_hides_operator_test_account_from_admin_payments() -> None:
+    payments = filter_admin_payments([_payment(OPERATOR_USER_ID), _payment(56)])
+
+    assert [payment.user_id for payment in payments] == [56]
+
+
+def test_hides_operator_test_account_even_when_filtered_by_that_id() -> None:
+    payments = filter_admin_payments([_payment(OPERATOR_USER_ID)], user_id=OPERATOR_USER_ID)
+
+    assert payments == []
+
+
+def test_hides_operator_test_account_from_admin_users() -> None:
+    users = filter_admin_users([_admin_user(OPERATOR_USER_ID), _admin_user(56)])
+
+    assert [user.user_id for user in users] == [56]
+
+
+def test_hides_paid_report_bought_only_by_the_operator() -> None:
+    reports = filter_admin_paid_reports([_paid_report(OPERATOR_USER_ID), _paid_report(56)])
+
+    assert [report.user_ids for report in reports] == [(56,)]
+
+
+def test_keeps_paid_report_a_real_user_also_paid_for() -> None:
+    reports = filter_admin_paid_reports([_paid_report(OPERATOR_USER_ID, 56)])
+
+    assert [report.user_ids for report in reports] == [(OPERATOR_USER_ID, 56)]
