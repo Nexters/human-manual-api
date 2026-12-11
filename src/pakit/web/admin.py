@@ -72,7 +72,7 @@ async function dashboard(query=location.search) {{
     ${{card('궁합 본 사람',`${{num(s.compatibility_people)}}명`,'기간에 열린 궁합에 나온 서로 다른 사람 (신규·기존, 내 쪽·친구 쪽 모두)')}}
     ${{card('궁합 쌍',`${{num(s.compatibility_pairs)}}쌍`,'기간에 열린 서로 다른 두 사람 조합 (A→B, B→A, 재방문 모두 1쌍)')}}
     ${{card('결과 조회',`${{num(s.result_views)}}회`,'결과 페이지가 열린 횟수')}}
-    ${{card('결제 버튼',`${{num(s.purchase_clicks)}}명`,'기간에 990원 결제 버튼을 누른 서로 다른 결과 수')}}
+    ${{card('결제 버튼',`${{num(s.purchase_clicks)}}명`,'결제 카드·팁·갈등 어느 버튼으로든 결제 흐름에 들어온 서로 다른 결과 수')}}
     ${{card('결제 완료',`${{num(s.paid_orders)}}건`,`승인된 결제 (운영자 테스트 계정 제외) · 결제 버튼 대비 <b>${{rate(s.payment_rate)}}</b>`)}}
   </div>
   <h2>일별</h2><div class="panel scroll"><table><thead><tr><th></th><th class="conv group" colspan="3">신규 → 궁합 전환</th><th class="split group" colspan="3">그날 궁합·조회 활동</th><th class="split group" colspan="3">결제</th></tr><tr><th>날짜</th><th class="conv">신규 결과</th><th class="conv">그중 궁합 본 사람</th><th class="conv">전환율</th><th class="split">궁합 본 사람</th><th>궁합 쌍</th><th>결과 조회</th><th class="split">결제 버튼</th><th>결제 완료</th><th>결제 전환율</th></tr></thead>
