@@ -4,7 +4,7 @@ from typing import Any, ClassVar
 
 from pytest import MonkeyPatch
 
-from pakit.core.kakaopay import KakaoPayClient
+from pakit.core.kakaopay import KAKAOPAY_TIMEZONE, KakaoPayClient, _approved_at
 from pakit.services.payment_service import PaymentReadyRequest
 
 
@@ -30,7 +30,7 @@ class FakeResponse:
             "partner_user_id": "pakit-42",
             "payment_method_type": "MONEY",
             "amount": {"total": 990},
-            "approved_at": "2026-10-07T12:00:00+09:00",
+            "approved_at": "2026-10-07T12:00:00",
         }
 
 
@@ -78,6 +78,7 @@ def test_sends_kakaopay_ready_and_approve_requests(monkeypatch: MonkeyPatch) -> 
         )
         assert approved.amount == 990
         assert approved.approved_at == datetime.fromisoformat("2026-10-07T12:00:00+09:00")
+        assert approved.approved_at.tzinfo is not None
 
     asyncio.run(run())
 
@@ -88,3 +89,16 @@ def test_sends_kakaopay_ready_and_approve_requests(monkeypatch: MonkeyPatch) -> 
     assert ready_request["json"]["tax_free_amount"] == 0
     assert approve_request["json"]["pg_token"] == "pg-token"
     assert approve_request["json"]["total_amount"] == 990
+
+
+def test_approved_at_reads_a_bare_time_as_korean_time() -> None:
+    # 카카오페이가 실제로 보내는 형태. 시간대를 붙이지 않으면 UTC로 읽혀 아홉 시간이 밀린다.
+    assert _approved_at("2026-12-12T22:56:56") == datetime(
+        2026, 12, 12, 22, 56, 56, tzinfo=KAKAOPAY_TIMEZONE
+    )
+
+
+def test_approved_at_keeps_a_time_that_states_its_zone() -> None:
+    assert _approved_at("2026-12-12T22:56:56+09:00") == datetime.fromisoformat(
+        "2026-12-12T22:56:56+09:00"
+    )

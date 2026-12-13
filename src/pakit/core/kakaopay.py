@@ -1,6 +1,7 @@
 import logging
 from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import httpx2
 
@@ -13,6 +14,8 @@ from pakit.services.payment_service import (
 )
 
 KAKAOPAY_API_BASE_URL = "https://open-api.kakaopay.com/online/v1/payment"
+# 카카오페이는 승인 시각을 한국 시간으로, 시간대 표기 없이 보낸다.
+KAKAOPAY_TIMEZONE = ZoneInfo("Asia/Seoul")
 logger = logging.getLogger(__name__)
 
 
@@ -80,7 +83,7 @@ class KakaoPayClient(PaymentGateway):
                 partner_user_id=_required_string(payload, "partner_user_id"),
                 amount=int(amount_payload["total"]),
                 payment_method_type=_required_string(payload, "payment_method_type"),
-                approved_at=datetime.fromisoformat(_required_string(payload, "approved_at")),
+                approved_at=_approved_at(_required_string(payload, "approved_at")),
             )
         except (KeyError, TypeError, ValueError) as error:
             raise PaymentGatewayError("카카오페이 결제 승인 응답이 올바르지 않습니다.") from error
@@ -119,6 +122,16 @@ def _required_string(payload: dict[str, Any], key: str) -> str:
     if not isinstance(value, str) or not value:
         raise ValueError
     return value
+
+
+def _approved_at(value: str) -> datetime:
+    """카카오페이 승인 시각을 시간대가 붙은 값으로 바꾼다.
+
+    카카오페이는 한국 시간을 시간대 표기 없이 보낸다. 그대로 두면 UTC로 읽혀
+    아홉 시간 뒤로 기록되고, 저녁 결제가 다음 날로 넘어간다.
+    """
+    parsed = datetime.fromisoformat(value)
+    return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=KAKAOPAY_TIMEZONE)
 
 
 def _error_detail(response: httpx2.Response) -> str:
