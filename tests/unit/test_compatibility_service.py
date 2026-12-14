@@ -932,12 +932,14 @@ def test_rejects_a_legacy_result_without_a_compatibility_profile() -> None:
 @pytest.mark.parametrize(
     ("score", "expected_title"),
     [
-        (63, "사용설명서가 필요한 장난감"),
-        (64, "맞춰갈수록 좋은 장난감"),
-        (75, "맞춰갈수록 좋은 장난감"),
-        (76, "다른 맛이 잘 섞이는 장난감"),
-        (87, "다른 맛이 잘 섞이는 장난감"),
-        (88, "찰떡궁합 환상의 장난감"),
+        (0, "취급주의 환장의 장난감"),
+        (63, "취급주의 환장의 장난감"),
+        (64, "설명서 필독 장난감"),
+        (75, "설명서 필독 장난감"),
+        (76, "호환성 좋은 장난감"),
+        (87, "호환성 좋은 장난감"),
+        (88, "한정판 환상의 장난감"),
+        (100, "한정판 환상의 장난감"),
     ],
 )
 def test_compatibility_headline_boundaries(score: int, expected_title: str) -> None:
@@ -946,7 +948,7 @@ def test_compatibility_headline_boundaries(score: int, expected_title: str) -> N
 
 def test_low_compatibility_headline_explains_the_difference_without_judging_the_pair() -> None:
     assert compatibility_headline(63) == (
-        "사용설명서가 필요한 장난감",
+        "취급주의 환장의 장난감",
         "서로 편한 방식이 달라, 각자의 사용법을 알아갈 시간이 필요한 사이예요.",
     )
 

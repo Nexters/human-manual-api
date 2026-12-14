@@ -49,7 +49,7 @@ COMPATIBILITY_RESPONSE_EXAMPLE: dict[str, Any] = {
         "image_url": "https://api.pakit.kr/assets/characters/teddy_bear.png",
         "is_legacy": False,
     },
-    "headline": "다른 맛이 잘 섞이는 장난감",
+    "headline": "호환성 좋은 장난감",
     "description": "닮은 부분은 편안하고 다른 부분은 서로의 빈틈을 채워줘요.",
     "synergy": {
         "score": 80,
