@@ -949,7 +949,7 @@ def test_compatibility_headline_boundaries(score: int, expected_title: str) -> N
 def test_low_compatibility_headline_explains_the_difference_without_judging_the_pair() -> None:
     assert compatibility_headline(63) == (
         "취급주의 환장의 장난감",
-        "서로 편한 방식이 달라, 각자의 사용법을 알아갈 시간이 필요한 사이예요.",
+        "편한 방식이 많이 달라요. 막 다루면 바로 티가 납니다.",
     )
 
 

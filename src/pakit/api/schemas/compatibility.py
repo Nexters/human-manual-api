@@ -50,7 +50,7 @@ COMPATIBILITY_RESPONSE_EXAMPLE: dict[str, Any] = {
         "is_legacy": False,
     },
     "headline": "호환성 좋은 장난감",
-    "description": "닮은 부분은 편안하고 다른 부분은 서로의 빈틈을 채워줘요.",
+    "description": "달라도 잘 맞물려요. 서로 애쓸 일이 적은 사이.",
     "synergy": {
         "score": 80,
         "title": "케미 게이지",
