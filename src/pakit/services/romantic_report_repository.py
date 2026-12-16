@@ -27,6 +27,8 @@ class RomanticReportToSave:
     partner_result_code: str
     mine_gender: str
     partner_gender: str
+    relationship_kind: str
+    concern_digest: str
     prompt_version: str
     profile_version: str
     model: str
@@ -49,6 +51,8 @@ class RomanticReportRepository(Protocol):
         partner_result_code: str,
         mine_gender: str,
         partner_gender: str,
+        relationship_kind: str,
+        concern_digest: str,
         prompt_version: str,
         profile_version: str,
         model: str,

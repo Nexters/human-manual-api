@@ -22,6 +22,7 @@ from pakit.services.payment_service import (
     PaymentStatus,
     ResultAccess,
     RomanticReportPurchase,
+    item_name_for,
 )
 from pakit.services.romantic_report_generator import GeneratedRelationshipReport
 from pakit.services.romantic_report_repository import (
@@ -91,7 +92,8 @@ class MemoryPaymentRepository:
             order_id=ORDER_ID,
             user_id=user_id,
             product_code="romantic-report-v1",
-            product_name="Pakit 연인 관계 설명서",
+            # 진짜 저장소와 같은 규칙으로 이름을 짓는다.
+            product_name=item_name_for(purchase.relationship_kind),
             purchase=purchase,
             amount=990,
             status="CREATED",
@@ -289,6 +291,8 @@ def test_lists_only_current_users_approved_payments() -> None:
                 "partner_result_code": "FRIEND01",
                 "mine_gender": PURCHASE["mine_gender"],
                 "partner_gender": PURCHASE["partner_gender"],
+                # 관계를 묻기 전에 만들어진 주문이라 비어 있다.
+                "relationship_kind": None,
             }
         ],
     }
@@ -620,3 +624,58 @@ def test_does_not_call_ai_when_another_request_claimed_the_order_first() -> None
     assert overlapped.json()["error"]["code"] == "RELATIONSHIP_REPORT_IN_PROGRESS"
     assert generator.calls == 0
     assert repository.claim_count == 1
+
+
+def test_names_the_product_on_the_payment_screen_by_relationship() -> None:
+    """상품도 가격도 하나지만, 친구로 산 사람에게 연인이라고 보이면 잘못 샀다고 느낀다."""
+    gateway = FakePaymentGateway()
+    client, _ = _client(MemoryPaymentRepository(), gateway)
+
+    client.post(
+        "/api/payments/kakaopay/ready",
+        json={**PURCHASE, "relationship_kind": "friend"},
+    )
+    assert gateway.ready_request is not None
+    assert gateway.ready_request.item_name == "Pakit 친구 관계 설명서"
+    assert gateway.ready_request.item_code == "romantic-report-v1"
+    assert gateway.ready_request.amount == 990
+
+    client.post("/api/payments/kakaopay/ready", json=PURCHASE)
+    assert gateway.ready_request.item_name == "Pakit 연인 관계 설명서"
+
+
+def test_keeps_the_relationship_on_the_order_the_buyer_looks_back_at() -> None:
+    """결제 내역과 설명서 머리의 하트는 연인에게만 쓴다. 주문이 관계를 들고 있어야 가른다."""
+    repository = MemoryPaymentRepository()
+    client, _ = _client(repository, FakePaymentGateway())
+
+    client.post(
+        "/api/payments/kakaopay/ready",
+        json={**PURCHASE, "relationship_kind": "friend"},
+    )
+    client.get(f"/api/payments/kakaopay/{ORDER_ID}/approve", params={"pg_token": "pg-token"})
+
+    mine = client.get("/api/payments/kakaopay")
+    assert mine.status_code == 200
+    order = mine.json()["items"][0]
+    assert order["relationship_kind"] == "friend"
+    # 어드민과 결제 내역이 함께 읽는 이름이다. 결제창 이름만 바꾸면 여기가 연인으로 남는다.
+    assert order["product_name"] == "Pakit 친구 관계 설명서"
+
+
+def test_single_order_carries_the_pair_and_relationship_for_the_loading_screen() -> None:
+    """결제 직후 화면은 이 응답만 보고 두 사람과 제목을 그린다. 빠지면 동그라미가 빈다."""
+    client, _ = _client(MemoryPaymentRepository(), FakePaymentGateway())
+
+    client.post(
+        "/api/payments/kakaopay/ready",
+        json={**PURCHASE, "relationship_kind": "friend"},
+    )
+    response = client.get(f"/api/payments/kakaopay/{ORDER_ID}")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["mine_result_code"] == PURCHASE["mine_result_code"]
+    assert body["partner_result_code"] == PURCHASE["partner_result_code"]
+    assert body["relationship_kind"] == "friend"
+    assert body["product_name"] == "Pakit 친구 관계 설명서"

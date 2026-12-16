@@ -25,6 +25,15 @@ class KakaoPayRedirectOutput(BaseModel):
         )
 
 
+def _kind(value: str | None) -> Literal["romantic", "friend"] | None:
+    """옛 주문에는 없다. 모르는 값이 들어와도 화면이 멈추지 않게 비워 둔다."""
+    if value == "friend":
+        return "friend"
+    if value == "romantic":
+        return "romantic"
+    return None
+
+
 class PaymentOrderOutput(BaseModel):
     order_id: str
     product_code: str
@@ -55,6 +64,10 @@ class MyPaymentOrderOutput(PaymentOrderOutput):
     partner_result_code: str = Field(description="상대방의 테스트 결과 코드")
     mine_gender: str = Field(description="구매 당시 본인의 성별")
     partner_gender: str = Field(description="구매 당시 상대방의 성별")
+    relationship_kind: Literal["romantic", "friend"] | None = Field(
+        default=None,
+        description="구매 당시 고른 두 사람의 관계. 묻기 전에 만들어진 주문에는 없다.",
+    )
 
     @classmethod
     def from_order(cls, order: PaymentOrder) -> "MyPaymentOrderOutput":
@@ -64,6 +77,7 @@ class MyPaymentOrderOutput(PaymentOrderOutput):
             partner_result_code=order.purchase.partner_result_code,
             mine_gender=order.purchase.mine_gender,
             partner_gender=order.purchase.partner_gender,
+            relationship_kind=_kind(order.purchase.relationship_kind),
         )
 
 

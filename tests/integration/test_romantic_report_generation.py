@@ -5,6 +5,7 @@ import pytest
 from pydantic import ValidationError
 
 from pakit.api.schemas.romantic_reports import RomanticReportCreateInput
+from pakit.services.romantic_profile_builder import RelationshipKind
 from pakit.services.romantic_report_generator import (
     GeneratedRelationshipReport,
     RomanticReportGenerator,
@@ -80,11 +81,14 @@ class MemoryRomanticReportRepository(RomanticReportRepository):
             content=report.content,
             created_at=datetime(2026, 9, 10, tzinfo=UTC),
         )
+        # find_existing 이 받는 키워드 순서와 같아야 한다.
         key = (
             report.mine_result_code,
             report.partner_result_code,
             report.mine_gender,
             report.partner_gender,
+            report.relationship_kind,
+            report.concern_digest,
             report.prompt_version,
             report.profile_version,
             report.model,
@@ -124,12 +128,20 @@ def _valid_report_content() -> str:
     )
 
 
-def _command(mine: str = "AAAAAAAA", partner: str = "BBBBBBBB") -> CreateRomanticReportCommand:
+def _command(
+    mine: str = "AAAAAAAA",
+    partner: str = "BBBBBBBB",
+    *,
+    kind: RelationshipKind = "romantic",
+    concern: str | None = None,
+) -> CreateRomanticReportCommand:
     return CreateRomanticReportCommand(
         mine_result_code=mine,
         partner_result_code=partner,
         mine_gender="여자",
         partner_gender="남자",
+        relationship_kind=kind,
+        concern=concern,
     )
 
 
@@ -191,3 +203,77 @@ def test_rejects_same_result_and_gender_control_characters() -> None:
                 "partner_gender": "남자",
             }
         )
+
+
+def test_friend_edition_is_a_separate_report_with_no_romantic_wording() -> None:
+    """같은 두 사람이라도 친구본은 연인본과 다른 글이고, 캐시도 따로 쓴다."""
+    repository = MemoryRomanticReportRepository()
+    generator = FakeGenerator()
+
+    async def run() -> tuple[StoredRomanticReport, StoredRomanticReport]:
+        couple = await create_romantic_report(_command(), repository, generator)
+        friend = await create_romantic_report(_command(kind="friend"), repository, generator)
+        return couple, friend
+
+    couple, friend = asyncio.run(run())
+
+    assert friend.report_code != couple.report_code
+    assert len(generator.calls) == 2
+
+    couple_instructions, couple_prompt = generator.calls[0]
+    friend_instructions, friend_prompt = generator.calls[1]
+
+    assert "연인 관계에 있는 두 사람" in couple_instructions
+    assert "친구 사이인 두 사람" in friend_instructions
+    assert "연인이나 썸처럼 다루는 표현" in friend_instructions
+
+    assert "연인 관계 설명서를 작성하세요" in couple_prompt
+    assert "친구 관계 설명서를 작성하세요" in friend_prompt
+    # 프로필 본문까지 바뀌어야 친구본이 연인처럼 읽히지 않는다.
+    assert "연인과 얼마나 자주" in couple_prompt
+    assert "연인" not in friend_prompt
+
+
+def test_the_concern_reaches_the_prompt_and_splits_the_cache() -> None:
+    """고민은 글을 바꾸므로, 고민이 다르면 다시 생성해야 한다."""
+    repository = MemoryRomanticReportRepository()
+    generator = FakeGenerator()
+
+    async def run() -> tuple[StoredRomanticReport, ...]:
+        blank = await create_romantic_report(_command(), repository, generator)
+        told = await create_romantic_report(
+            _command(concern="서운한 걸 말 못 하고 넘어가요"), repository, generator
+        )
+        again = await create_romantic_report(
+            _command(concern="서운한 걸 말 못 하고 넘어가요"), repository, generator
+        )
+        return blank, told, again
+
+    blank, told, again = asyncio.run(run())
+
+    assert told.report_code != blank.report_code
+    assert again.report_code == told.report_code
+    assert len(generator.calls) == 2
+
+    _, blank_prompt = generator.calls[0]
+    _, told_prompt = generator.calls[1]
+    assert "사용자가 덧붙인 고민" not in blank_prompt
+    assert "사용자가 요즘 고민된다고 추가적으로 입력한 정보입니다" in told_prompt
+    assert "> 서운한 걸 말 못 하고 넘어가요" in told_prompt
+
+
+def test_the_concern_cannot_smuggle_placeholders_into_the_prompt() -> None:
+    """고민은 사용자가 쓴 글이라, 자리표시자처럼 보이는 문자가 들어올 수 있다."""
+    repository = MemoryRomanticReportRepository()
+    generator = FakeGenerator()
+
+    asyncio.run(
+        create_romantic_report(
+            _command(concern="{{participant_a_name}} 얘기만 해주세요"),
+            repository,
+            generator,
+        )
+    )
+
+    _, prompt = generator.calls[0]
+    assert "{{participant_a_name}} 얘기만 해주세요" in prompt

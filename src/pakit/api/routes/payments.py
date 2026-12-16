@@ -199,16 +199,18 @@ async def fail_kakaopay_payment(
     )
 
 
-@router.get("/{order_id}", response_model=PaymentOrderOutput)
+# 본인 주문만 돌려주므로 목록과 같은 내용을 담는다. 결제 직후 화면이 두 사람과
+# 고른 관계를 알아야 빈 동그라미와 "연인"이라는 제목을 띄우지 않는다.
+@router.get("/{order_id}", response_model=MyPaymentOrderOutput)
 async def get_payment_order(
     order_id: OrderId,
     user: Annotated[StoredUser, Depends(require_current_user)],
     repository: Annotated[PaymentRepository, Depends(get_payment_repository)],
-) -> PaymentOrderOutput | JSONResponse:
+) -> MyPaymentOrderOutput | JSONResponse:
     order = await repository.get_for_user(order_id, user.id)
     if order is None:
         return _error(404, "PAYMENT_ORDER_NOT_FOUND", "결제 주문을 찾을 수 없습니다.")
-    return PaymentOrderOutput.from_order(order)
+    return MyPaymentOrderOutput.from_order(order)
 
 
 def _error(status_code: int, code: str, message: str) -> JSONResponse:

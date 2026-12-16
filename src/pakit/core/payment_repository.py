@@ -16,6 +16,7 @@ from pakit.services.payment_service import (
     PaymentStatus,
     ResultAccess,
     RomanticReportPurchase,
+    item_name_for,
 )
 
 
@@ -92,7 +93,7 @@ class SqlAlchemyPaymentRepository(PaymentRepository):
             order_id=token_urlsafe(18),
             user_id=user_id,
             product_code=ROMANTIC_REPORT_PRODUCT_CODE,
-            product_name="Pakit 연인 관계 설명서",
+            product_name=item_name_for(purchase.relationship_kind),
             product_payload={
                 "mine_result_code": purchase.mine_result_code,
                 "partner_result_code": purchase.partner_result_code,

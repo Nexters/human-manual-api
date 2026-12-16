@@ -201,6 +201,9 @@ def test_keeps_the_relationship_and_concern_chosen_before_paying() -> None:
             assert told.purchase.concern == "서운한 걸 말 못 하고 넘어가요"
             assert silent.purchase.relationship_kind is None
             assert silent.purchase.concern is None
+            # 어드민과 결제 내역이 읽는 이름. 결제창 이름만 바꾸면 여기가 연인으로 남는다.
+            assert told.product_name == "Pakit 친구 관계 설명서"
+            assert silent.product_name == "Pakit 연인 관계 설명서"
         await engine.dispose()
 
     asyncio.run(run())

@@ -13,6 +13,19 @@ from pakit.services.romantic_report_repository import (
 
 ROMANTIC_REPORT_PRICE_KRW = 990
 ROMANTIC_REPORT_PRODUCT_CODE = "romantic-report-v1"
+# 상품도 가격도 하나지만, 결제창과 결제 내역에 연인이라고 뜨면
+# 친구로 산 사람이 잘못 샀다고 느낀다.
+_ITEM_NAME_BY_KIND = {
+    "romantic": "Pakit 연인 관계 설명서",
+    "friend": "Pakit 친구 관계 설명서",
+}
+
+
+def item_name_for(relationship_kind: str | None) -> str:
+    """관계 유형을 묻기 전에 만들어진 주문에는 값이 없다. 그때는 연인본으로 본다."""
+    return _ITEM_NAME_BY_KIND.get(relationship_kind or "romantic", _ITEM_NAME_BY_KIND["romantic"])
+
+
 # 설명서 생성 선점이 이 시간을 넘기면 끊긴 것으로 보고 다시 잡을 수 있게 한다.
 # OpenAI 타임아웃(최대 180초)보다 넉넉히 길어야 생성 중인 요청을 가로채지 않는다.
 REPORT_CLAIM_TIMEOUT_SECONDS = 300
@@ -270,7 +283,7 @@ async def prepare_payment(
             PaymentReadyRequest(
                 order_id=order.order_id,
                 partner_user_id=payment_partner_user_id(user_id),
-                item_name="Pakit 연인 관계 설명서",
+                item_name=item_name_for(purchase.relationship_kind),
                 item_code=ROMANTIC_REPORT_PRODUCT_CODE,
                 amount=ROMANTIC_REPORT_PRICE_KRW,
                 approval_url=approval_url.replace("ORDER_ID", order.order_id),

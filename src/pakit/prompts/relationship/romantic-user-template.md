@@ -16,7 +16,7 @@
 - 성별: {{participant_b_gender}}
 - MBTI: {{participant_b_mbti}}
 {{participant_b_profile}}
-
+{{concern_block}}
 ## 작성 조건
 
 총 10개의 항목으로 구성하세요.

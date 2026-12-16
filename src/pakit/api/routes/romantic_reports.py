@@ -26,6 +26,7 @@ from pakit.services.romantic_report_repository import (
 from pakit.services.romantic_report_service import (
     CreateRomanticReportCommand,
     RomanticReportResultNotFoundError,
+    as_relationship_kind,
     create_romantic_report,
 )
 from pakit.services.user_repository import StoredUser
@@ -88,6 +89,8 @@ async def generate_paid_romantic_report(
                 partner_result_code=purchase.partner_result_code,
                 mine_gender=purchase.mine_gender,
                 partner_gender=purchase.partner_gender,
+                relationship_kind=as_relationship_kind(purchase.relationship_kind),
+                concern=purchase.concern,
             ),
             report_repository,
             generator,

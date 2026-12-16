@@ -1,10 +1,12 @@
 from dataclasses import dataclass
-from typing import Final
+from typing import Final, Literal
 
 from pakit.domain.assessment_contract import ASSESSMENT_VERSION
 from pakit.services.romantic_report_repository import RelationshipProfileSource
 
 PROFILE_VERSION: Final = "romantic-profile-2026-09-11.10"
+
+RelationshipKind = Literal["romantic", "friend"]
 
 
 class RomanticProfileUnavailableError(RuntimeError):
@@ -22,9 +24,20 @@ class RomanticProfile:
         return "\n".join(f"- {paragraph}" for paragraph in self.paragraphs)
 
 
+# 아래 세 가지에만 연애 어휘가 들어 있어, 친구용 문구를 따로 둔다.
+# 나머지 문구는 관계와 무관해 두 쪽이 같은 것을 쓴다.
+DISTANCE_LEAD: dict[RelationshipKind, str] = {
+    "romantic": "연인과 얼마나 자주 연결되고 일상을 함께 나누고 싶은지를 기준으로,",
+    "friend": "친구와 얼마나 자주 연락하고 일상을 나누고 싶은지를 기준으로,",
+}
+
 APPROACH = {
     "inspect_profile": "마음에 드는 사람이 생겨도 곧바로 다가가기보다 상대를 충분히 살피며 마음을 키우는 편이다.",
     "approach_directly": "마음에 드는 사람이 생기면 먼저 다가가는 편이다.",
+}
+FRIEND_APPROACH = {
+    "inspect_profile": "새로 알게 된 사람에게 곧바로 다가가기보다 충분히 살피며 천천히 가까워지는 편이다.",
+    "approach_directly": "새로 알게 된 사람에게 먼저 다가가는 편이다.",
 }
 CONFLICT = {
     "hint_and_wait": "서운한 일이 생기면 달라진 기색으로 마음을 알아주길 기다릴 수 있다.",
@@ -49,6 +62,10 @@ AFFECTION = {
     "express_with_words": "다정한 말과 반응, 표정처럼 상대가 바로 알아차릴 수 있는 표현으로 관심과 애정을 보여주는 편이다.",
     "express_with_actions": "관심과 애정을 긴 말보다 실제 행동과 챙김으로 보여주는 편이다. 자신이 움직여준 것이 충분한 마음 표현이라고 느낄 수 있다.",
 }
+FRIEND_AFFECTION = {
+    "express_with_words": "다정한 말과 반응, 표정처럼 상대가 바로 알아차릴 수 있는 표현으로 관심과 마음을 보여주는 편이다.",
+    "express_with_actions": "관심과 마음을 긴 말보다 실제 행동과 챙김으로 보여주는 편이다. 자신이 움직여준 것이 충분한 마음 표현이라고 느낄 수 있다.",
+}
 TRIGGER = {
     "rush": "재촉받을 때 특히 압박을 느낄 수 있다",
     "interrupt": "자신의 말이 끝나기 전에 끊기는 상황에서 특히 마음이 닫힐 수 있다",
@@ -71,21 +88,26 @@ REACTION = {
 }
 
 
-def build_romantic_profile(source: RelationshipProfileSource, *, gender: str) -> RomanticProfile:
+def build_romantic_profile(
+    source: RelationshipProfileSource,
+    *,
+    gender: str,
+    kind: RelationshipKind = "romantic",
+) -> RomanticProfile:
     if source.assessment_version != ASSESSMENT_VERSION:
         raise RomanticProfileUnavailableError
     answers = source.answers
     try:
         distance = int(answers["step2.q04"])
         paragraphs = (
-            "연인과 얼마나 자주 연결되고 일상을 함께 나누고 싶은지를 기준으로, "
+            f"{DISTANCE_LEAD[kind]} "
             "각자의 시간과 영역을 중시하는 쪽을 0, 늘 함께하며 세밀하게 공유하는 쪽을 "
             f"100으로 놓았을 때 {distance} 정도의 가까움을 편하게 느낀다. "
             f"{SHARING[str(answers['step2.q05'])]}",
-            APPROACH[str(answers["step2.q01"])],
+            (FRIEND_APPROACH if kind == "friend" else APPROACH)[str(answers["step2.q01"])],
             f"{CONFLICT[str(answers['step2.q02'])]} {MESSAGE[str(answers['step2.q03'])]}",
             SUPPORT[str(answers["step1.q12"])],
-            AFFECTION[str(answers["step2.q08"])],
+            (FRIEND_AFFECTION if kind == "friend" else AFFECTION)[str(answers["step2.q08"])],
             f"{REST[str(answers['step1.q07'])]}. "
             "(이 정보는 단편적으로 믿지 말고 MBTI와 결합해서 사용하세요)",
             f"{TRIGGER[str(answers['step1.q06'])]}. "

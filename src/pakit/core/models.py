@@ -102,6 +102,10 @@ class RomanticRelationshipReportRecord(Base):
             "partner_result_code",
             "mine_gender",
             "partner_gender",
+            # 같은 두 사람·같은 성별이라도 연인본과 친구본은 다른 글이다.
+            "relationship_kind",
+            # 고민을 적으면 글이 달라지므로, 고민이 다르면 다른 줄이어야 한다.
+            "concern_digest",
             "prompt_version",
             "profile_version",
             "model",
@@ -115,6 +119,12 @@ class RomanticRelationshipReportRecord(Base):
     partner_result_code: Mapped[str] = mapped_column(String(8), index=True)
     mine_gender: Mapped[str] = mapped_column(String(20))
     partner_gender: Mapped[str] = mapped_column(String(20))
+    # 관계 유형을 묻기 전에 만들어진 설명서는 모두 연인본이다.
+    relationship_kind: Mapped[str] = mapped_column(
+        String(16), nullable=False, server_default="romantic"
+    )
+    # 고민 원문은 input_snapshot 에 두고, 키에는 길이가 고정된 지문만 쓴다.
+    concern_digest: Mapped[str] = mapped_column(String(32), nullable=False, server_default="")
     prompt_version: Mapped[str] = mapped_column(String(32))
     profile_version: Mapped[str] = mapped_column(String(32))
     model: Mapped[str] = mapped_column(String(64))
