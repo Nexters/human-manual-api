@@ -32,6 +32,9 @@ class RomanticReportPurchase:
     partner_result_code: str
     mine_gender: str
     partner_gender: str
+    # 결제 직전에 받기 시작한 값이라, 그 전 주문에는 없다.
+    relationship_kind: str | None = None
+    concern: str | None = None
 
 
 @dataclass(frozen=True)

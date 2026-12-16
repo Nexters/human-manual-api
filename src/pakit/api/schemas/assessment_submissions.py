@@ -14,7 +14,7 @@ from .image_urls import absolute_image_url
 
 ASSESSMENT_SUBMISSION_EXAMPLE: dict[str, object] = {
     "assessment_version": "2026-08-20.1",
-    "participant": {"nickname": "송송"},
+    "participant": {"nickname": "송송", "gender": "여자"},
     "answers": [
         {"question_id": "step1.q01", "value": "decision"},
         {"question_id": "step1.q05", "value": "after_waking"},
@@ -42,7 +42,7 @@ ASSESSMENT_SUBMISSION_EXAMPLE: dict[str, object] = {
 
 ASSESSMENT_SUBMISSION_RESPONSE_EXAMPLE: dict[str, Any] = {
     "result_code": "aB3dE7_x",
-    "participant": {"nickname": "송송"},
+    "participant": {"nickname": "송송", "gender": "여자"},
     "overview": {
         "rarity": "희귀도 3.2%",
         "adjective": "옷 예쁘게 입고 플러팅 했다고 하는",
@@ -182,6 +182,10 @@ class ParticipantInput(BaseModel):
         max_length=20,
         description="결과 화면에 표시할 이름 또는 닉네임",
     )
+    gender: Literal["여자", "남자"] | None = Field(
+        default=None,
+        description="본인이 고른 성별. 묻기 전에 만들어진 결과도 있어 선택 항목이다.",
+    )
 
 
 class AnswerInput(BaseModel):
@@ -211,6 +215,7 @@ class AssessmentSubmissionInput(BaseModel):
         return AssessmentSubmission(
             assessment_version=self.assessment_version,
             nickname=self.participant.nickname,
+            gender=self.participant.gender,
             answers=tuple(answers),
             mbti=self.mbti,
         )

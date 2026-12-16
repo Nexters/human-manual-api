@@ -193,6 +193,7 @@ class CompatibilityPersonData:
     character_id: str
     image_url: str
     is_legacy: bool
+    gender: str | None = None
 
 
 @dataclass(frozen=True)
@@ -938,6 +939,7 @@ def _person(result: SubmissionResultData) -> CompatibilityPersonData:
         character_id=result.overview.character_id,
         image_url=result.overview.image_url,
         is_legacy=result.is_legacy,
+        gender=result.participant.gender,
     )
 
 

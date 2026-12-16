@@ -98,6 +98,8 @@ class SqlAlchemyPaymentRepository(PaymentRepository):
                 "partner_result_code": purchase.partner_result_code,
                 "mine_gender": purchase.mine_gender,
                 "partner_gender": purchase.partner_gender,
+                "relationship_kind": purchase.relationship_kind,
+                "concern": purchase.concern,
             },
             amount=ROMANTIC_REPORT_PRICE_KRW,
             currency="KRW",
@@ -251,6 +253,11 @@ class SqlAlchemyPaymentRepository(PaymentRepository):
         return _stored(record)
 
 
+def _optional_text(value: object) -> str | None:
+    """나중에 생긴 칸이라, 옛 주문의 페이로드에는 아예 없다."""
+    return value if isinstance(value, str) and value else None
+
+
 def _stored(record: PaymentOrderRecord) -> PaymentOrder:
     payload = record.product_payload
     return PaymentOrder(
@@ -263,6 +270,8 @@ def _stored(record: PaymentOrderRecord) -> PaymentOrder:
             partner_result_code=str(payload["partner_result_code"]),
             mine_gender=str(payload["mine_gender"]),
             partner_gender=str(payload["partner_gender"]),
+            relationship_kind=_optional_text(payload.get("relationship_kind")),
+            concern=_optional_text(payload.get("concern")),
         ),
         amount=record.amount,
         status=cast(PaymentStatus, record.status),

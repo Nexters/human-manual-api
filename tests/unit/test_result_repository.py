@@ -31,7 +31,7 @@ from pakit.services.result_repository import ResultCodeConflictError
 def _result() -> SubmissionResultData:
     return SubmissionResultData(
         result_code="aB3dE7_x",
-        participant=ResultParticipantData(nickname="송송"),
+        participant=ResultParticipantData(nickname="송송", gender="여자"),
         overview=OverviewData(
             rarity="희귀도 4%",
             adjective="테스트용",
@@ -129,7 +129,7 @@ def test_persists_and_restores_an_immutable_result_snapshot() -> None:
         assert "is_legacy" not in record.result_snapshot
         assert record.content_version == "content-v1"
         assert record.user_id == 42
-        assert record.result_snapshot["participant"] == {"nickname": "송송"}
+        assert record.result_snapshot["participant"] == {"nickname": "송송", "gender": "여자"}
         assert record.result_snapshot["compatibility_profile"]["mbti"] == "ENTP"
 
     asyncio.run(run())

@@ -161,7 +161,7 @@ def _build_result(
 
     return SubmissionResultData(
         result_code=result_code,
-        participant=ResultParticipantData(nickname=submission.nickname),
+        participant=ResultParticipantData(nickname=submission.nickname, gender=submission.gender),
         overview=OverviewData(
             rarity=MBTI_RARITY_COPY[submission.mbti],
             adjective=adjective,

@@ -139,6 +139,10 @@ class CompatibilityPersonOutput(BaseModel):
     character_id: str = Field(description="캐릭터 이미지 매핑용 고정 ID")
     image_url: str = Field(description="서버가 제공하는 캐릭터 이미지 절대 URL")
     is_legacy: bool = Field(description="원본 응답 기록이 없어 일부 기능이 제한되는 옛날 결과")
+    gender: str | None = Field(
+        default=None,
+        description="테스트에서 본인이 고른 성별. 묻기 전에 만들어진 결과에는 없다.",
+    )
 
 
 class SynergyOutput(BaseModel):

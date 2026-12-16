@@ -162,3 +162,45 @@ def _result(result_code: str, user_id: int) -> AssessmentResultRecord:
         response_snapshot={},
         user_id=user_id,
     )
+
+
+def test_keeps_the_relationship_and_concern_chosen_before_paying() -> None:
+    """관계와 고민은 결제 직전에 받는다. 옛 주문에는 아예 없으므로 둘 다 비어 있을 수 있다."""
+
+    async def run() -> None:
+        engine = create_async_engine("sqlite+aiosqlite://")
+        async with engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+        sessions = async_sessionmaker(engine, expire_on_commit=False)
+        async with sessions() as session:
+            user = UserRecord(kakao_user_id="kakao-123")
+            other = UserRecord(kakao_user_id="kakao-456")
+            session.add_all((user, other))
+            await session.flush()
+            session.add_all((_result("MINE0001", user.id), _result("FRIEND01", other.id)))
+            await session.commit()
+
+            repository = SqlAlchemyPaymentRepository(session)
+            told = await repository.create_order(
+                user.id,
+                RomanticReportPurchase(
+                    "MINE0001",
+                    "FRIEND01",
+                    "여자",
+                    "남자",
+                    relationship_kind="friend",
+                    concern="서운한 걸 말 못 하고 넘어가요",
+                ),
+            )
+            silent = await repository.create_order(
+                user.id,
+                RomanticReportPurchase("MINE0001", "FRIEND01", "여자", "남자"),
+            )
+
+            assert told.purchase.relationship_kind == "friend"
+            assert told.purchase.concern == "서운한 걸 말 못 하고 넘어가요"
+            assert silent.purchase.relationship_kind is None
+            assert silent.purchase.concern is None
+        await engine.dispose()
+
+    asyncio.run(run())

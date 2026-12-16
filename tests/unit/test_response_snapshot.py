@@ -68,7 +68,10 @@ def test_keeps_each_submission_separate_and_private() -> None:
                 response = AssessmentSubmissionInput.model_validate(
                     {
                         **record.response_snapshot,
-                        "participant": {"nickname": submission.nickname},
+                        "participant": {
+                            "nickname": submission.nickname,
+                            "gender": submission.gender,
+                        },
                     }
                 )
                 assert response.to_domain() == submission

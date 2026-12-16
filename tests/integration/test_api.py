@@ -142,7 +142,7 @@ def _valid_submission() -> dict[str, object]:
 
     return {
         "assessment_version": ASSESSMENT_VERSION,
-        "participant": {"nickname": "송송"},
+        "participant": {"nickname": "송송", "gender": "여자"},
         "answers": answers,
         "mbti": "INTP",
     }
@@ -417,7 +417,7 @@ def test_returns_404_for_unknown_result_code() -> None:
 def test_calculates_friend_compatibility_from_two_saved_results() -> None:
     mine = client.post("/api/tests/submissions", json=ASSESSMENT_SUBMISSION_EXAMPLE)
     friend_payload = _valid_submission()
-    friend_payload["participant"] = {"nickname": "선우"}
+    friend_payload["participant"] = {"nickname": "선우", "gender": "남자"}
     friend_payload["mbti"] = "ISFJ"
     friend = client.post("/api/tests/submissions", json=friend_payload)
     assert mine.status_code == friend.status_code == 200
@@ -438,6 +438,7 @@ def test_calculates_friend_compatibility_from_two_saved_results() -> None:
         "character_id": mine.json()["overview"]["character_id"],
         "image_url": mine.json()["overview"]["image_url"],
         "is_legacy": False,
+        "gender": "여자",
     }
     assert body["friend"] == {
         "nickname": "선우",
@@ -445,6 +446,7 @@ def test_calculates_friend_compatibility_from_two_saved_results() -> None:
         "character_id": friend.json()["overview"]["character_id"],
         "image_url": friend.json()["overview"]["image_url"],
         "is_legacy": False,
+        "gender": "남자",
     }
     assert 0 <= body["synergy"]["score"] <= 100
     assert body["relationship_report"] == {
@@ -687,7 +689,7 @@ def test_submits_complete_assessment_and_returns_mixed_result() -> None:
         "charging",
         "compatible_friends",
     }
-    assert body["participant"] == {"nickname": "송송"}
+    assert body["participant"] == {"nickname": "송송", "gender": "여자"}
     assert body["overview"]["noun"] == "망원경"
     assert body["overview"]["character_id"] == "telescope"
     assert body["overview"]["image_url"] == "https://testserver/assets/characters/telescope.png"

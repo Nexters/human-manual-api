@@ -15,6 +15,8 @@ class AssessmentSubmission:
     nickname: str
     answers: tuple[SubmittedAnswer, ...]
     mbti: MbtiType
+    # 테스트 전에 받기 시작한 값이라, 그 전에 만들어진 결과에는 없다.
+    gender: str | None = None
 
 
 @dataclass(frozen=True)
@@ -83,6 +85,7 @@ class ChargingData:
 @dataclass(frozen=True)
 class ResultParticipantData:
     nickname: str
+    gender: str | None = None
 
 
 @dataclass(frozen=True)

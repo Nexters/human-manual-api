@@ -52,7 +52,9 @@ def _result_from_snapshot(
     return SubmissionResultData(
         result_code=snapshot["result_code"],
         participant=(
-            ResultParticipantData(nickname=participant["nickname"])
+            ResultParticipantData(
+                nickname=participant["nickname"], gender=participant.get("gender")
+            )
             if participant is not None
             else None
         ),

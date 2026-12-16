@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -29,6 +30,16 @@ class RomanticReportCreateInput(BaseModel):
         max_length=20,
         pattern=r"^[가-힣A-Za-z ]+$",
         description="상대방에 대해 직접 입력한 성별",
+    )
+
+    relationship_kind: Literal["romantic", "friend"] | None = Field(
+        default=None,
+        description="구매 직전에 고른 두 사람의 관계. 묻기 전에 만들어진 주문에는 없다.",
+    )
+    concern: str | None = Field(
+        default=None,
+        max_length=300,
+        description="두 사람 사이에서 고민되는 부분. 쓰지 않고 넘어갈 수 있다.",
     )
 
     @model_validator(mode="after")
