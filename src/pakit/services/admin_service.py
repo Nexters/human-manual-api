@@ -1,10 +1,12 @@
 from collections import Counter
 from collections.abc import Iterable, Sequence
+from dataclasses import fields
 from datetime import UTC, date, datetime, time, timedelta
 from statistics import median
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from pakit.domain.assessment_submission import AxisScoresData, CompatibilityProfileData
 from pakit.services.admin_repository import (
     StoredAdminPaidReport,
     StoredAdminPayment,
@@ -12,12 +14,44 @@ from pakit.services.admin_repository import (
     StoredResult,
     StoredUsageEvent,
 )
+from pakit.services.compatibility_service import (
+    DIMENSION_KEYS,
+    score_profiles,
+    strongest_dimensions,
+)
 
 SEOUL = ZoneInfo("Asia/Seoul")
 AXIS_KEYS = ("attachment", "expression", "routine", "egen")
 BANDS = ((0, 24, "0~24"), (25, 49, "25~49"), (50, 74, "50~74"), (75, 100, "75~100"))
 # 운영자가 직접 테스트한 계정이라 관리자 목록에 섞이면 실제 사용자 수를 가린다.
 ADMIN_EXCLUDED_USER_IDS: frozenset[int] = frozenset({1})
+
+
+# 관리자 통계에서 영역을 부르는 이름. 상세 화면의 질문형 제목을 줄였다.
+AREA_LABELS = {"distance": "거리감", "conflict": "서운함", "care": "마음", "pace": "노는 방식"}
+TIED_AREA_LABEL = "동점"
+
+
+def _compatibility_inputs(
+    result: StoredResult,
+) -> tuple[CompatibilityProfileData, AxisScoresData] | None:
+    """궁합 계산에 필요한 프로필과 성향 축. 궁합 기능 이전 스냅샷에는 없다."""
+    profile = result.snapshot.get("compatibility_profile")
+    unboxing = result.snapshot.get("unboxing_kit")
+    if not isinstance(profile, dict) or not isinstance(unboxing, dict):
+        return None
+    axes = unboxing.get("axis_scores")
+    if not isinstance(axes, dict):
+        return None
+    try:
+        return (
+            CompatibilityProfileData(
+                **{field.name: profile[field.name] for field in fields(CompatibilityProfileData)}
+            ),
+            AxisScoresData(**{key: axes[key] for key in AXIS_KEYS}),
+        )
+    except KeyError:
+        return None
 
 
 def _aware(value: datetime) -> datetime:
@@ -346,6 +380,10 @@ def build_compatibility_analytics(
         "75~100": sum(75 <= score <= 100 for score in scores),
     }
     combinations: list[str] = []
+    # 영역 분포는 저장된 점수가 아니라 현재 규칙으로 다시 계산한다. 규칙을 바꾼 뒤
+    # 실제 쌍에서 어느 영역이 가장 높게 나오는지 바로 확인하기 위해서다.
+    strongest_areas: list[str] = []
+    area_scores: dict[str, list[int]] = {key: [] for key in DIMENSION_KEYS}
     for event in latest_pair_events:
         mine = result_by_code.get(event.result_code)
         friend = result_by_code.get(event.related_result_code or "")
@@ -353,6 +391,17 @@ def build_compatibility_analytics(
         friend_mbti = _mbti(friend) if friend else None
         if mine_mbti and friend_mbti:
             combinations.append(" x ".join(sorted((mine_mbti, friend_mbti))))
+        mine_inputs = _compatibility_inputs(mine) if mine else None
+        friend_inputs = _compatibility_inputs(friend) if friend else None
+        if mine_inputs is None or friend_inputs is None:
+            continue
+        pair_scores = score_profiles(*mine_inputs, *friend_inputs)
+        strongest = strongest_dimensions(pair_scores)
+        strongest_areas.append(
+            AREA_LABELS[strongest[0]] if len(strongest) == 1 else TIED_AREA_LABEL
+        )
+        for key in DIMENSION_KEYS:
+            area_scores[key].append(getattr(pair_scores, key))
     return {
         "tracking_started_at": tracking_start,
         "completed_count": len(latest_pair_events),
@@ -377,6 +426,11 @@ def build_compatibility_analytics(
         "score_bands": score_bands,
         "mbti_combinations": distribution(combinations),
         "versions": distribution([event.compatibility_version for event in latest_pair_events]),
+        "strongest_areas": distribution(strongest_areas),
+        "area_averages": {
+            AREA_LABELS[key]: round(sum(values) / len(values), 1) if values else None
+            for key, values in area_scores.items()
+        },
     }
 
 

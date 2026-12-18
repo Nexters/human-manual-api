@@ -245,6 +245,7 @@ def test_admin_html_and_read_only_apis_show_results_and_conversion(
     assert html.status_code == 200
     assert "Pakit Admin" in html.text
     assert "궁합 도달 결과" in html.text
+    assert "가장 잘 맞는 영역" in html.text
     assert "결제 내역" in html.text
     assert "로그인 유저" in html.text
     assert "유료 결과" in html.text
@@ -267,6 +268,7 @@ def test_admin_html_and_read_only_apis_show_results_and_conversion(
     }
     assert friend_detail.json()["usage"]["compatibility_count"] == 1
     assert analytics.json()["completed_count"] == 1
+    assert set(analytics.json()["area_averages"]) == {"거리감", "서운함", "마음", "노는 방식"}
     assert analytics.json()["total_result_count"] == 2
     assert analytics.json()["experienced_result_count"] == 1
     assert missing.status_code == 404

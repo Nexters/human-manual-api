@@ -3,6 +3,7 @@ from typing import Literal
 
 from pakit.domain.assessment import MbtiType
 from pakit.domain.assessment_submission import (
+    AxisScoresData,
     CompatibilityProfileData,
     CompatibleFriendData,
     SubmissionResultData,
@@ -301,6 +302,7 @@ CARE_MATCH: dict[str, dict[str, int]] = {
 CARE_DELIVERY_MIN_SCORE = 70
 
 DimensionKey = Literal["distance", "conflict", "care", "pace"]
+DIMENSION_KEYS: tuple[DimensionKey, ...] = ("distance", "conflict", "care", "pace")
 StrengthBand = Literal["strong", "adjusting", "learning"]
 ChemistryGaugeBand = Literal["excellent", "complementary", "growing", "manual"]
 
@@ -489,9 +491,21 @@ def calculate_scores(
     friend_profile = friend.compatibility_profile
     if mine_profile is None or friend_profile is None:
         raise CompatibilityUnavailableError
+    return score_profiles(
+        mine_profile,
+        mine.unboxing_kit.axis_scores,
+        friend_profile,
+        friend.unboxing_kit.axis_scores,
+    )
 
-    mine_scores = mine.unboxing_kit.axis_scores
-    friend_scores = friend.unboxing_kit.axis_scores
+
+def score_profiles(
+    mine_profile: CompatibilityProfileData,
+    mine_scores: AxisScoresData,
+    friend_profile: CompatibilityProfileData,
+    friend_scores: AxisScoresData,
+) -> CompatibilityScores:
+    """저장된 궁합 프로필과 성향 축만으로 두 사람의 영역 점수를 계산합니다."""
     distance = 100 - abs(mine_scores.attachment - friend_scores.attachment)
     expression_alignment = 100 - abs(mine_scores.expression - friend_scores.expression)
     conflict_style = 100 if mine_profile.conflict_style == friend_profile.conflict_style else 55
@@ -512,6 +526,12 @@ def calculate_scores(
         pace=round(routine_alignment * 0.80 + ei_alignment * 0.20),
         mbti=_mbti_score(mine_profile.mbti, friend_profile.mbti),
     )
+
+
+def strongest_dimensions(scores: CompatibilityScores) -> tuple[DimensionKey, ...]:
+    """점수가 가장 높은 영역. 동점이면 모두 영역 순서대로 반환합니다."""
+    top = max(getattr(scores, key) for key in DIMENSION_KEYS)
+    return tuple(key for key in DIMENSION_KEYS if getattr(scores, key) == top)
 
 
 def compatibility_headline(score: int) -> tuple[str, str]:

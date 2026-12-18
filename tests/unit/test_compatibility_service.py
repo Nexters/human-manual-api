@@ -41,6 +41,7 @@ from pakit.services.compatibility_service import (
     build_compatible_friends,
     calculate_scores,
     compatibility_headline,
+    strongest_dimensions,
 )
 
 
@@ -866,6 +867,15 @@ EXPECTED_CARE_MATCH = {
     "solve_together": (50, 95),
     "make_me_laugh": (50, 75),
 }
+
+
+def test_strongest_dimensions_returns_every_tied_area_in_order() -> None:
+    assert strongest_dimensions(
+        CompatibilityScores(distance=60, conflict=80, care=70, pace=50, mbti=76)
+    ) == ("conflict",)
+    assert strongest_dimensions(
+        CompatibilityScores(distance=100, conflict=90, care=100, pace=100, mbti=76)
+    ) == ("distance", "care", "pace")
 
 
 def test_care_match_follows_the_decided_table() -> None:

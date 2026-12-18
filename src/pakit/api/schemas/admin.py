@@ -220,6 +220,12 @@ class CompatibilityAnalyticsOutput(BaseModel):
     score_bands: dict[str, int]
     mbti_combinations: list[DistributionItem]
     versions: list[DistributionItem]
+    strongest_areas: list[DistributionItem] = Field(
+        description="쌍마다 현재 규칙으로 다시 계산한 가장 높은 영역의 분포. 동점은 '동점'"
+    )
+    area_averages: dict[str, float | None] = Field(
+        description="현재 규칙으로 다시 계산한 영역별 평균 점수"
+    )
 
 
 class AdminError(BaseModel):

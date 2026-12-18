@@ -124,6 +124,82 @@ def test_calculates_result_code_based_compatibility_analytics() -> None:
     assert analytics["versions"] == [{"key": "rules-v1", "count": 1, "ratio": 100.0}]
 
 
+def _profiled_result(
+    code: str,
+    *,
+    attachment: int,
+    expression: int,
+    routine: int,
+    conflict: str,
+) -> StoredResult:
+    result = _result(code, "ENTP", datetime(2026, 12, 18, tzinfo=UTC))
+    snapshot = {
+        **result.snapshot,
+        "unboxing_kit": {
+            "axis_scores": {
+                "attachment": attachment,
+                "expression": expression,
+                "routine": routine,
+                "egen": 50,
+            }
+        },
+        "compatibility_profile": {
+            "version": "2026-08-19.1",
+            "mbti": "ENTP",
+            "relationship_role": "guide",
+            "motivation": "fun",
+            "support_preference": "listen_to_me",
+            "conflict_style": conflict,
+            "affection_style": "express_with_words",
+        },
+    }
+    return StoredResult(
+        result_code=result.result_code,
+        assessment_version=result.assessment_version,
+        content_version=result.content_version,
+        snapshot=snapshot,
+        created_at=result.created_at,
+    )
+
+
+def test_recalculates_the_strongest_area_of_each_pair_with_current_rules() -> None:
+    at = datetime(2026, 12, 18, tzinfo=UTC)
+    results = [
+        # 연락·표현·루틴은 정반대지만, 둘 다 들어주길 바라고 말로 표현해 마음만 100점이다.
+        _profiled_result(
+            "RESULT01", attachment=0, expression=100, routine=0, conflict="resolve_immediately"
+        ),
+        _profiled_result(
+            "RESULT02", attachment=100, expression=0, routine=100, conflict="hint_and_wait"
+        ),
+        # 같은 사람끼리는 네 영역이 모두 100점이라 동점이다.
+        _profiled_result(
+            "RESULT03", attachment=0, expression=100, routine=0, conflict="resolve_immediately"
+        ),
+        # 궁합 기능 이전 결과는 다시 계산할 수 없어 영역 통계에서 뺀다.
+        _result("LEGACY01", "INTJ", at),
+    ]
+    events = [
+        _event("compatibility_completed", "RESULT01", at, friend="RESULT02", score=40),
+        _event("compatibility_completed", "RESULT01", at, friend="RESULT03", score=100),
+        _event("compatibility_completed", "RESULT02", at, friend="LEGACY01", score=70),
+    ]
+
+    analytics = build_compatibility_analytics(results, events, tracking_started_at=None)
+
+    assert analytics["completed_count"] == 3
+    assert analytics["strongest_areas"] == [
+        {"key": "마음", "count": 1, "ratio": 50.0},
+        {"key": "동점", "count": 1, "ratio": 50.0},
+    ]
+    assert analytics["area_averages"] == {
+        "거리감": 50.0,
+        "서운함": 61.0,
+        "마음": 100.0,
+        "노는 방식": 60.0,
+    }
+
+
 def test_uses_all_results_for_experience_ratio_without_tracking_start() -> None:
     now = datetime(2026, 8, 20, tzinfo=UTC)
     analytics = build_compatibility_analytics(
