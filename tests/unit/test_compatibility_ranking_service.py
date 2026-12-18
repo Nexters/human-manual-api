@@ -5,7 +5,11 @@ from typing import Any
 
 import pytest
 
-from pakit.domain.assessment_submission import AssessmentSubmission
+from pakit.domain.assessment_submission import (
+    AssessmentSubmission,
+    AxisScoresData,
+    CompatibilityProfileData,
+)
 from pakit.services.compatibility_ranking_service import (
     CompatibilityRankingNotFoundError,
     get_compatibility_ranking,
@@ -48,8 +52,37 @@ class FakeUsageRepository:
         return None
 
 
-def _result(nickname: str) -> SimpleNamespace:
+def _result(
+    nickname: str,
+    *,
+    attachment: int | None = None,
+    expression: int = 50,
+    conflict: str = "hint_and_wait",
+) -> SimpleNamespace:
+    """attachment 를 주면 궁합 프로필이 있는 결과, 없으면 궁합 기능 이전 결과다."""
+    profile = (
+        None
+        if attachment is None
+        else CompatibilityProfileData(
+            version="2026-08-19.1",
+            mbti="ENFP",
+            relationship_role="mood_maker",
+            motivation="fun",
+            support_preference="listen_to_me",
+            conflict_style=conflict,
+            affection_style="express_with_actions",
+        )
+    )
     return SimpleNamespace(
+        compatibility_profile=profile,
+        unboxing_kit=SimpleNamespace(
+            axis_scores=AxisScoresData(
+                attachment=50 if attachment is None else attachment,
+                expression=expression,
+                routine=50,
+                egen=50,
+            )
+        ),
         participant=SimpleNamespace(nickname=nickname),
         overview=SimpleNamespace(
             result_name=f"테스트용 {nickname}",
@@ -112,5 +145,33 @@ def test_rejects_an_unknown_ranking_owner() -> None:
                 FakeResultRepository({}),
                 FakeUsageRepository([]),
             )
+
+    asyncio.run(run())
+
+
+def test_places_each_friend_in_the_area_they_match_best() -> None:
+    async def run() -> None:
+        now = datetime(2026, 12, 18, tzinfo=UTC)
+        results = {
+            # 같은 거리감·표현, 다른 서운함 방식 → 거리감 100, 노는 방식 100 → 동점은 거리감.
+            "MINE0001": _result("나", attachment=50),
+            "FRIEND01": _result("거리감", attachment=50, conflict="resolve_immediately"),
+            # 거리감이 크게 다르면 노는 방식(100)이 가장 높다.
+            "FRIEND02": _result("노는", attachment=0, conflict="resolve_immediately"),
+            "FRIEND03": _result("이전 결과"),
+        }
+        events = [
+            _event("MINE0001", "FRIEND01", 90, now),
+            _event("MINE0001", "FRIEND02", 80, now),
+            _event("MINE0001", "FRIEND03", 70, now),
+        ]
+
+        ranking = await get_compatibility_ranking(
+            "MINE0001",
+            FakeResultRepository(results),
+            FakeUsageRepository(events),
+        )
+
+        assert [item.best_area for item in ranking.rankings] == ["distance", "pace", None]
 
     asyncio.run(run())

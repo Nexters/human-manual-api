@@ -1,6 +1,13 @@
 from dataclasses import dataclass
 from datetime import datetime
 
+from pakit.domain.assessment_submission import SubmissionResultData
+from pakit.services.compatibility_service import (
+    CompatibilityUnavailableError,
+    DimensionKey,
+    calculate_scores,
+    strongest_dimensions,
+)
 from pakit.services.result_repository import ResultRepository
 from pakit.services.usage_event_repository import CompatibilityEventReader, StoredCompatibilityEvent
 
@@ -20,6 +27,7 @@ class CompatibilityRankingItemData:
     image_url: str
     score: int
     tested_at: datetime
+    best_area: DimensionKey | None
 
 
 @dataclass(frozen=True)
@@ -27,6 +35,18 @@ class CompatibilityRankingData:
     result_code: str
     total: int
     rankings: tuple[CompatibilityRankingItemData, ...]
+
+
+def _best_area(mine: SubmissionResultData, partner: SubmissionResultData) -> DimensionKey | None:
+    """두 사람이 가장 잘 맞는 영역. 동점이면 영역 순서의 앞쪽이고, 두 사람 모두에게 같다.
+
+    지금 규칙으로 다시 계산하므로 저장된 점수와 다른 시점의 규칙일 수 있다. 궁합 기능 이전의
+    결과처럼 궁합 프로필이 없으면 None 이다.
+    """
+    try:
+        return strongest_dimensions(calculate_scores(mine, partner))[0]
+    except CompatibilityUnavailableError:
+        return None
 
 
 def _partner_code(event: StoredCompatibilityEvent, result_code: str) -> str:
@@ -41,7 +61,8 @@ async def get_compatibility_ranking(
     event_reader: CompatibilityEventReader,
 ) -> CompatibilityRankingData:
     """한 결과 코드와 궁합을 완료한 고유 상대를 점수순으로 반환합니다."""
-    if await result_repository.get(result_code) is None:
+    owner = await result_repository.get(result_code)
+    if owner is None:
         raise CompatibilityRankingNotFoundError
 
     events = await event_reader.list_compatibility_events(result_code)
@@ -54,7 +75,9 @@ async def get_compatibility_ranking(
         if current is None or event.occurred_at > current.occurred_at:
             latest_by_partner[partner_code] = event
 
-    ranked_candidates: list[tuple[str, str | None, str, str, str, str, int, datetime]] = []
+    ranked_candidates: list[
+        tuple[str, str | None, str, str, str, str, int, datetime, DimensionKey | None]
+    ] = []
     for partner_code, event in latest_by_partner.items():
         partner = await result_repository.get(partner_code)
         if partner is None:
@@ -69,6 +92,7 @@ async def get_compatibility_ranking(
                 partner.overview.image_url,
                 event.score,
                 event.occurred_at,
+                _best_area(owner, partner),
             )
         )
 
@@ -77,9 +101,17 @@ async def get_compatibility_ranking(
     previous_score: int | None = None
     previous_rank = 0
     for position, candidate in enumerate(ranked_candidates, start=1):
-        partner_code, nickname, result_name, noun, character_id, image_url, score, tested_at = (
-            candidate
-        )
+        (
+            partner_code,
+            nickname,
+            result_name,
+            noun,
+            character_id,
+            image_url,
+            score,
+            tested_at,
+            best_area,
+        ) = candidate
         rank = previous_rank if score == previous_score else position
         rankings.append(
             CompatibilityRankingItemData(
@@ -92,6 +124,7 @@ async def get_compatibility_ranking(
                 image_url=image_url,
                 score=score,
                 tested_at=tested_at,
+                best_area=best_area,
             )
         )
         previous_score = score

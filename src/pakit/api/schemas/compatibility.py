@@ -19,6 +19,7 @@ COMPATIBILITY_RANKING_RESPONSE_EXAMPLE: dict[str, Any] = {
             "image_url": "https://api.pakit.kr/assets/characters/teddy_bear.png",
             "score": 91,
             "tested_at": "2026-08-27T12:30:00+09:00",
+            "best_area": "conflict",
         },
         {
             "rank": 2,
@@ -30,6 +31,7 @@ COMPATIBILITY_RANKING_RESPONSE_EXAMPLE: dict[str, Any] = {
             "image_url": "https://api.pakit.kr/assets/characters/spinning_top.png",
             "score": 84,
             "tested_at": "2026-08-27T11:20:00+09:00",
+            "best_area": "pace",
         },
     ],
 }
@@ -263,6 +265,12 @@ class CompatibilityRankingItemOutput(BaseModel):
     image_url: str = Field(description="상대 캐릭터 이미지 절대 URL")
     score: int = Field(ge=0, le=100, description="해당 상대와의 최신 궁합 점수")
     tested_at: datetime = Field(description="해당 상대와 마지막으로 궁합을 완료한 시각")
+    best_area: Literal["distance", "conflict", "care", "pace"] | None = Field(
+        description=(
+            "두 사람이 가장 잘 맞는 영역(장난감 지도의 구역). 현재 규칙으로 계산하며 동점이면 "
+            "distance → conflict → care → pace 순서의 앞쪽. 궁합 프로필이 없는 이전 결과는 null"
+        )
+    )
 
 
 class CompatibilityRankingOutput(BaseModel):
