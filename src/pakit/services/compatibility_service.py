@@ -11,7 +11,7 @@ from pakit.domain.characters import CHARACTERS
 from pakit.services.result_repository import ResultRepository
 
 COMPATIBILITY_PROFILE_VERSION = "2026-08-19.1"
-COMPATIBILITY_RULES_VERSION = "2026-08-25.1"
+COMPATIBILITY_RULES_VERSION = "2026-12-18.1"
 
 COMPATIBLE_MBTI: dict[MbtiType, MbtiType] = {
     MbtiType.INTJ: MbtiType.ENFP,
@@ -287,21 +287,18 @@ MOTIVATION_GROUPS = {
     "clear_goal": "achievement",
 }
 
+# 한 사람이 원하는 위로(step1.q12)에 상대의 애정 표현(step2.q08)이 얼마나 닿는지.
+# 딱 맞으면 95~100, 닿으면 75~80, 어느 쪽인지 애매하면 50, 안 닿으면 25~40으로 매겨
+# 다른 영역처럼 낮은 점수까지 내려가게 한다.
 CARE_MATCH: dict[str, dict[str, int]] = {
-    "listen_to_me": {"express_with_words": 95, "express_with_actions": 68},
-    "take_me_out": {"express_with_words": 72, "express_with_actions": 95},
-    "give_me_space": {"express_with_words": 82, "express_with_actions": 82},
-    "solve_together": {"express_with_words": 75, "express_with_actions": 95},
-    "make_me_laugh": {"express_with_words": 92, "express_with_actions": 76},
+    "listen_to_me": {"express_with_words": 100, "express_with_actions": 25},
+    "take_me_out": {"express_with_words": 50, "express_with_actions": 100},
+    "give_me_space": {"express_with_words": 40, "express_with_actions": 80},
+    "solve_together": {"express_with_words": 50, "express_with_actions": 95},
+    "make_me_laugh": {"express_with_words": 50, "express_with_actions": 75},
 }
-
-CARE_DELIVERY_MATCH = {
-    "listen_to_me": {"express_with_words"},
-    "take_me_out": {"express_with_actions"},
-    "give_me_space": {"express_with_words", "express_with_actions"},
-    "solve_together": {"express_with_actions"},
-    "make_me_laugh": {"express_with_words"},
-}
+# 상세 문구의 "챙김이 닿는다"는 이 점수 이상인 칸이다. 점수와 문구가 같은 표를 보게 한다.
+CARE_DELIVERY_MIN_SCORE = 70
 
 DimensionKey = Literal["distance", "conflict", "care", "pace"]
 StrengthBand = Literal["strong", "adjusting", "learning"]
@@ -768,6 +765,10 @@ def _conflict_detail(
     )
 
 
+def _care_reaches(support_preference: str, affection_style: str) -> bool:
+    return CARE_MATCH[support_preference][affection_style] >= CARE_DELIVERY_MIN_SCORE
+
+
 def _care_detail(
     mine: SubmissionResultData,
     friend: SubmissionResultData,
@@ -800,11 +801,11 @@ def _care_detail(
             f"{friend_name}님은 {AFFECTION_STYLE_COPY[friend_profile.affection_style]}"
         )
 
-    mine_receives_care = (
-        friend_profile.affection_style in CARE_DELIVERY_MATCH[mine_profile.support_preference]
+    mine_receives_care = _care_reaches(
+        mine_profile.support_preference, friend_profile.affection_style
     )
-    friend_receives_care = (
-        mine_profile.affection_style in CARE_DELIVERY_MATCH[friend_profile.support_preference]
+    friend_receives_care = _care_reaches(
+        friend_profile.support_preference, mine_profile.affection_style
     )
     if mine_receives_care and friend_receives_care:
         label = "서로의 챙김이 잘 닿아요"

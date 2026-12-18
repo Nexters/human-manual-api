@@ -16,7 +16,6 @@ from pakit.domain.assessment_submission import (
 )
 from pakit.domain.characters import CHARACTERS
 from pakit.services.compatibility_service import (
-    CARE_DELIVERY_MATCH,
     CARE_MATCH,
     CHEMISTRY_GAUGE_COPY,
     CHEMISTRY_GAUGE_RANGES,
@@ -859,13 +858,113 @@ def test_describes_whether_care_reaches_each_person(
     assert expected_copy in care.description
 
 
+# 2026-12-18 사용자 결정. 행은 원하는 위로, 열은 상대의 표현(말, 행동)이다.
+EXPECTED_CARE_MATCH = {
+    "listen_to_me": (100, 25),
+    "take_me_out": (50, 100),
+    "give_me_space": (40, 80),
+    "solve_together": (50, 95),
+    "make_me_laugh": (50, 75),
+}
+
+
+def test_care_match_follows_the_decided_table() -> None:
+    assert {
+        support: (row["express_with_words"], row["express_with_actions"])
+        for support, row in CARE_MATCH.items()
+    } == EXPECTED_CARE_MATCH
+
+
+@pytest.mark.parametrize(
+    ("mine_support", "mine_affection", "friend_support", "friend_affection", "score", "label"),
+    [
+        # 서로 들어주길 바라는데 둘 다 말이 없으면 가장 낮다.
+        (
+            "listen_to_me",
+            "express_with_actions",
+            "listen_to_me",
+            "express_with_actions",
+            25,
+            "챙김에 번역이 필요해요",
+        ),
+        # 들어주길 바라는 쪽은 말로, 데리고 나가주길 바라는 쪽은 행동으로 챙김을 받는다.
+        (
+            "listen_to_me",
+            "express_with_actions",
+            "take_me_out",
+            "express_with_words",
+            100,
+            "서로의 챙김이 잘 닿아요",
+        ),
+        # 혼자 둘 시간은 리액션이 많은 말 표현에는 닿지 않는다.
+        (
+            "give_me_space",
+            "express_with_words",
+            "give_me_space",
+            "express_with_words",
+            40,
+            "챙김에 번역이 필요해요",
+        ),
+        # 웃게 해주기는 행동 표현에 닿고(75), 말 표현은 애매하다(50).
+        (
+            "make_me_laugh",
+            "express_with_words",
+            "make_me_laugh",
+            "express_with_actions",
+            62,
+            "한쪽에는 바로 닿아요",
+        ),
+        # 애매한 칸(50)은 닿지 않는 쪽으로 설명한다.
+        (
+            "take_me_out",
+            "express_with_words",
+            "solve_together",
+            "express_with_words",
+            50,
+            "챙김에 번역이 필요해요",
+        ),
+    ],
+)
+def test_care_score_and_label_come_from_the_same_table(
+    mine_support: str,
+    mine_affection: str,
+    friend_support: str,
+    friend_affection: str,
+    score: int,
+    label: str,
+) -> None:
+    axes = AxisScoresData(50, 50, 50, 50)
+    mine = _result(
+        code="mine0001",
+        nickname="지은",
+        mbti="ENTP",
+        scores=axes,
+        support=mine_support,
+        affection=mine_affection,
+    )
+    friend = _result(
+        code="frnd0001",
+        nickname="선우",
+        mbti="ISFJ",
+        scores=axes,
+        support=friend_support,
+        affection=friend_affection,
+    )
+
+    care = build_compatibility(mine, friend).details[2]
+
+    assert (care.score, care.label) == (score, label)
+
+
 def test_covers_every_support_and_affection_pair_in_both_directions() -> None:
     axes = AxisScoresData(50, 50, 50, 50)
     labels_seen: set[str] = set()
+    scores_seen: set[int] = set()
+    column = {"express_with_words": 0, "express_with_actions": 1}
 
-    for mine_support in CARE_MATCH:
+    for mine_support in EXPECTED_CARE_MATCH:
         for mine_affection in ("express_with_words", "express_with_actions"):
-            for friend_support in CARE_MATCH:
+            for friend_support in EXPECTED_CARE_MATCH:
                 for friend_affection in ("express_with_words", "express_with_actions"):
                     mine = _result(
                         code="mine0001",
@@ -886,8 +985,10 @@ def test_covers_every_support_and_affection_pair_in_both_directions() -> None:
 
                     care = build_compatibility(mine, friend).details[2]
                     reverse_care = build_compatibility(friend, mine).details[2]
-                    mine_receives = friend_affection in CARE_DELIVERY_MATCH[mine_support]
-                    friend_receives = mine_affection in CARE_DELIVERY_MATCH[friend_support]
+                    mine_gets = EXPECTED_CARE_MATCH[mine_support][column[friend_affection]]
+                    friend_gets = EXPECTED_CARE_MATCH[friend_support][column[mine_affection]]
+                    mine_receives = mine_gets >= 70
+                    friend_receives = friend_gets >= 70
                     expected_label = (
                         "서로의 챙김이 잘 닿아요"
                         if mine_receives and friend_receives
@@ -895,13 +996,7 @@ def test_covers_every_support_and_affection_pair_in_both_directions() -> None:
                         if mine_receives or friend_receives
                         else "챙김에 번역이 필요해요"
                     )
-                    expected_score = round(
-                        (
-                            CARE_MATCH[mine_support][friend_affection]
-                            + CARE_MATCH[friend_support][mine_affection]
-                        )
-                        / 2
-                    )
+                    expected_score = round((mine_gets + friend_gets) / 2)
 
                     assert care.score == expected_score
                     assert care.label == expected_label
@@ -909,12 +1004,15 @@ def test_covers_every_support_and_affection_pair_in_both_directions() -> None:
                     assert reverse_care.label == expected_label
                     assert "지은" in care.description and "선우" in care.description
                     labels_seen.add(care.label)
+                    scores_seen.add(care.score)
 
     assert labels_seen == {
         "서로의 챙김이 잘 닿아요",
         "한쪽에는 바로 닿아요",
         "챙김에 번역이 필요해요",
     }
+    # 다른 영역처럼 낮은 점수까지 내려간다.
+    assert (min(scores_seen), max(scores_seen)) == (25, 100)
 
 
 def test_rejects_a_legacy_result_without_a_compatibility_profile() -> None:
