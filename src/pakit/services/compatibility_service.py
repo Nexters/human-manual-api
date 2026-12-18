@@ -334,34 +334,53 @@ CHEMISTRY_GAUGE_COPY: dict[ChemistryGaugeBand, str] = {
 }
 
 RELATIONSHIP_STRENGTH_COPY: dict[tuple[DimensionKey, StrengthBand], str] = {
-    ("distance", "strong"): "서로 편한 간격을 알아보는 감각이 좋아요.",
-    ("distance", "adjusting"): ("서로 편한 간격이 완전히 같지는 않지만, 조금씩 맞춰갈 수 있어요."),
-    ("distance", "learning"): "연락과 혼자 있는 시간에서 서로 편한 간격을 알아가는 중이에요.",
-    ("conflict", "strong"): "서운한 일이 생겨도 대화를 다시 이어가는 힘이 있어요.",
+    ("distance", "strong"): "원하는 연락 정도가 비슷해서, 답장을 기다리며 애태울 일이 거의 없어요.",
+    ("distance", "adjusting"): (
+        "연락 텀이 조금 다르지만, 한쪽이 서운해질 만큼 차이 나지는 않아요."
+    ),
+    ("distance", "learning"): (
+        "원하는 연락 정도는 꽤 다르지만, 답장이 늦는 게 마음이 없어서가 아니라는 것만 알면 "
+        "충분해요."
+    ),
+    ("conflict", "strong"): "서운함을 푸는 방식이 비슷해서, 다투고 나서도 금방 원래대로 돌아와요.",
     ("conflict", "adjusting"): (
-        "대화를 푸는 속도가 조금 다르지만, 타이밍을 알려주면 다시 이어갈 수 있어요."
+        "서운함을 푸는 속도가 조금 다르지만, 한쪽이 답답해질 만큼 차이 나지는 않아요."
     ),
-    ("conflict", "learning"): "서운함을 푸는 타이밍을 서로 알아가는 중이에요.",
-    ("care", "strong"): "필요한 순간에 서로의 마음을 챙기는 감각이 잘 통해요.",
+    ("conflict", "learning"): (
+        "서운함을 푸는 방식은 꽤 다르지만, 서로 다르다는 것만 알아도 오해가 훨씬 줄어요."
+    ),
+    # 마음은 점수 구간이 아니라 두 방향의 위로가 닿는지로 고른다. strong은 둘 다 닿음,
+    # adjusting은 한쪽만 닿음, learning은 둘 다 안 닿음이다. (_strength_band_for)
+    ("care", "strong"): (
+        "원하는 위로와 챙겨주는 방식이 잘 맞아서, 힘든 날 굳이 말하지 않아도 위로가 닿아요."
+    ),
     ("care", "adjusting"): (
-        "원하는 위로가 조금 다르지만, 필요한 방식을 알려주면 마음이 더 잘 전해져요."
+        "원하는 위로가 조금 다르지만, 챙겨주는 마음이 엇나갈 만큼 차이 나지는 않아요."
     ),
-    ("care", "learning"): "서로 원하는 위로법을 알아가는 중이에요.",
-    ("pace", "strong"): "함께할 장소와 분위기를 고르는 감각이 잘 맞아요.",
+    ("care", "learning"): (
+        "원하는 위로는 꽤 다르지만, 서툰 위로도 마음만은 진심이라는 것만 알면 충분해요."
+    ),
+    ("pace", "strong"): '노는 방식이 비슷해서, "어디 갈래?" 한마디면 바로 약속이 잡혀요.',
     ("pace", "adjusting"): (
-        "좋아하는 장소와 분위기가 조금 다르지만, 번갈아 고르면 함께 즐길 수 있어요."
+        "노는 방식이 조금 달라서, 번갈아 고르다 보면 혼자선 안 가봤을 곳까지 즐길 수 있어요."
     ),
-    ("pace", "learning"): "함께할 장소와 분위기의 취향을 알아가는 중이에요.",
+    ("pace", "learning"): (
+        "노는 방식은 꽤 다르지만, 서로의 단골에 한 번씩 따라가 보면 몰랐던 재미를 찾을 수 있어요."
+    ),
 }
 
 RELATIONSHIP_HABIT_COPY = {
     "distance": (
-        "연락이 뜸해질 때 쓸 짧은 신호 하나를 정해두면 각자의 시간도 더 편하게 믿을 수 있어요."
+        '바쁠 땐 "나 오늘 정신없어" 한마디만 남겨두면, 답장이 늦어도 서로 불안해하지 않아요.'
     ),
     "conflict": (
-        "서운한 날에는 바로 말할지 시간을 둘지만 먼저 알려주면 좋은 호흡을 오래 지킬 수 있어요."
+        '서운함이 생겼을 때 "지금 얘기할래, 좀 있다 할래?" 한마디만 먼저 물어봐도, '
+        "싸움이 길어지지 않아요."
     ),
-    "care": ("힘든 날 원하는 위로를 한마디로 알려주는 습관을 만들면 서로의 마음을 놓치지 않아요."),
+    "care": (
+        '힘든 날엔 "오늘은 그냥 들어줘"처럼 원하는 위로를 먼저 말해주면, '
+        "엉뚱한 위로에 서운할 일이 없어요."
+    ),
     "pace": ("새로운 곳과 익숙한 곳, 북적이는 자리와 조용한 시간을 번갈아 고르면 더 즐거워져요."),
 }
 
@@ -964,12 +983,28 @@ def _person(result: SubmissionResultData) -> CompatibilityPersonData:
     )
 
 
+def _strength_band_for(
+    key: DimensionKey,
+    score: int,
+    mine_profile: CompatibilityProfileData,
+    friend_profile: CompatibilityProfileData,
+) -> StrengthBand:
+    """관계 팁 첫 문장의 구간. 마음은 평균 점수가 아니라 상세의 닿음 판정과 맞춘다."""
+    if key != "care":
+        return _strength_band(score)
+    reached = _care_reaches(
+        mine_profile.support_preference, friend_profile.affection_style
+    ) + _care_reaches(friend_profile.support_preference, mine_profile.affection_style)
+    return ("learning", "adjusting", "strong")[reached]
+
+
 def _relationship_tip_description(
     mine: CompatibilityPersonData,
     friend: CompatibilityPersonData,
     strongest: DimensionKey,
     weakest: DimensionKey,
     dimensions: dict[DimensionKey, int],
+    strength_band: StrengthBand,
 ) -> str:
     names = f"{mine.nickname}님과 {friend.nickname}님은"
     if strongest == weakest:
@@ -982,7 +1017,7 @@ def _relationship_tip_description(
             f"{names} 한 가지보다 여러 관계 리듬을 천천히 알아가는 것이 중요한 사이예요. "
             "연락·대화·위로 중 그날 가장 필요한 것부터 한마디로 알려주세요."
         )
-    strength_copy = RELATIONSHIP_STRENGTH_COPY[(strongest, _strength_band(dimensions[strongest]))]
+    strength_copy = RELATIONSHIP_STRENGTH_COPY[(strongest, strength_band)]
     return f"{names} {strength_copy} {RELATIONSHIP_HABIT_COPY[weakest]}"
 
 
@@ -1045,6 +1080,7 @@ def build_compatibility(
                 strongest,
                 weakest,
                 dimensions,
+                _strength_band_for(strongest, dimensions[strongest], mine_profile, friend_profile),
             ),
         ),
     )

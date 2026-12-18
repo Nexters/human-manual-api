@@ -21,6 +21,13 @@ from pakit.services.result_content import UnboxingItemCopy
 
 MBTI = list(CHARACTERS.keys())  # INTJ, ISTJ, ... 유형군 순서
 
+# 관계 팁에서 마음은 점수 구간 대신 두 방향의 위로가 닿는지로 문장을 고른다.
+CARE_TIP_BAND_LABELS = {
+    "strong": "둘 다 닿음",
+    "adjusting": "한쪽만 닿음",
+    "learning": "둘 다 안 닿음",
+}
+
 
 def esc(value: object) -> str:
     return _escape(str(value))
@@ -712,7 +719,7 @@ Q06은 사용자가 고른 걸 그대로, 첫 슬롯은 MBTI T/F×표현방식, 
                 [
                     val(key),
                     esc(cs.DIMENSION_LABEL[key]),
-                    score_range,
+                    CARE_TIP_BAND_LABELS[band] if key == "care" else score_range,
                     esc(cs.RELATIONSHIP_STRENGTH_COPY[(key, band)]),
                 ]
             )

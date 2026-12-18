@@ -24,6 +24,7 @@ from pakit.services.compatibility_service import (
     DIMENSION_LABEL,
     EXTREME_AXIS_TIP_COPY,
     MISMATCHED_FRIEND_DESCRIPTION,
+    RELATIONSHIP_HABIT_COPY,
     RELATIONSHIP_ROLE_BY_ANSWERS,
     RELATIONSHIP_STRENGTH_COPY,
     STRENGTH_BAND_RANGES,
@@ -32,6 +33,7 @@ from pakit.services.compatibility_service import (
     AxisPole,
     CompatibilityScores,
     CompatibilityUnavailableError,
+    StrengthBand,
     _chemistry_gauge_band,
     _most_extreme_axis,
     _personal_tip,
@@ -237,17 +239,20 @@ def test_compatibility_score_is_symmetric_and_keeps_each_person_target() -> None
 def test_synergy_uses_total_score_while_relationship_tip_uses_strongest_dimension(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # 둘 다 들어주길 바라지만 행동으로만 표현해, 마음은 어느 방향으로도 닿지 않는다.
     mine = _result(
         code="mine0001",
         nickname="지은",
         mbti="ENTP",
         scores=AxisScoresData(50, 50, 50, 50),
+        affection="express_with_actions",
     )
     friend = _result(
         code="frnd0001",
         nickname="선우",
         mbti="INFP",
         scores=AxisScoresData(50, 50, 50, 50),
+        affection="express_with_actions",
     )
     scores = CompatibilityScores(distance=20, conflict=30, care=37, pace=25, mbti=76)
     monkeypatch.setattr(
@@ -265,7 +270,8 @@ def test_synergy_uses_total_score_while_relationship_tip_uses_strongest_dimensio
     )
     assert result.synergy.tags == ("공감과 해결의 조합",)
     assert result.relationship_tip.description.startswith(
-        "지은님과 선우님은 서로 원하는 위로법을 알아가는 중이에요."
+        "지은님과 선우님은 원하는 위로는 꽤 다르지만, 서툰 위로도 마음만은 진심이라는 것만 "
+        "알면 충분해요."
     )
 
 
@@ -349,8 +355,8 @@ def test_personal_tips_use_the_other_persons_extreme_attachment_direction() -> N
         "연락이 뜸한 순간을 마음이 멀어진 신호로 단정하지 말고, 혼자 쉴 시간을 주세요!"
     )
     assert result.relationship_tip.description == (
-        "지은님과 선우님은 서운한 일이 생겨도 대화를 다시 이어가는 힘이 있어요. "
-        "연락이 뜸해질 때 쓸 짧은 신호 하나를 정해두면 각자의 시간도 더 편하게 믿을 수 있어요."
+        "지은님과 선우님은 서운함을 푸는 방식이 비슷해서, 다투고 나서도 금방 원래대로 돌아와요. "
+        '바쁠 땐 "나 오늘 정신없어" 한마디만 남겨두면, 답장이 늦어도 서로 불안해하지 않아요.'
     )
 
 
@@ -867,6 +873,132 @@ EXPECTED_CARE_MATCH = {
     "solve_together": (50, 95),
     "make_me_laugh": (50, 75),
 }
+
+
+@pytest.mark.parametrize(
+    ("mine_care", "friend_care", "band"),
+    [
+        # 서로 들어주길 바라고 둘 다 말로 표현: 두 방향 모두 닿는다.
+        (("listen_to_me", "express_with_words"), ("listen_to_me", "express_with_words"), "strong"),
+        # 평균은 75점이지만 선우가 원하는 "일단 나와"에 지은의 말 표현은 애매(50)하다.
+        (
+            ("listen_to_me", "express_with_words"),
+            ("take_me_out", "express_with_words"),
+            "adjusting",
+        ),
+        (
+            ("listen_to_me", "express_with_actions"),
+            ("listen_to_me", "express_with_actions"),
+            "learning",
+        ),
+    ],
+)
+def test_care_tip_sentence_follows_whether_comfort_reaches_not_the_average(
+    monkeypatch: pytest.MonkeyPatch,
+    mine_care: tuple[str, str],
+    friend_care: tuple[str, str],
+    band: StrengthBand,
+) -> None:
+    mine = _result(
+        code="mine0001",
+        nickname="지은",
+        mbti="ENTP",
+        scores=AxisScoresData(50, 50, 50, 50),
+        support=mine_care[0],
+        affection=mine_care[1],
+    )
+    friend = _result(
+        code="frnd0001",
+        nickname="선우",
+        mbti="INFP",
+        scores=AxisScoresData(50, 50, 50, 50),
+        support=friend_care[0],
+        affection=friend_care[1],
+    )
+    monkeypatch.setattr(
+        "pakit.services.compatibility_service.calculate_scores",
+        lambda _mine, _friend: CompatibilityScores(
+            distance=60, conflict=62, care=75, pace=40, mbti=76
+        ),
+    )
+
+    description = build_compatibility(mine, friend).relationship_tip.description
+
+    assert description.startswith(
+        f"지은님과 선우님은 {RELATIONSHIP_STRENGTH_COPY[('care', band)]} "
+    )
+
+
+def test_pace_copy_follows_the_decided_wording() -> None:
+    assert {
+        band: RELATIONSHIP_STRENGTH_COPY[("pace", band)]
+        for band in ("strong", "adjusting", "learning")
+    } == {
+        "strong": '노는 방식이 비슷해서, "어디 갈래?" 한마디면 바로 약속이 잡혀요.',
+        "adjusting": (
+            "노는 방식이 조금 달라서, 번갈아 고르다 보면 혼자선 안 가봤을 곳까지 즐길 수 있어요."
+        ),
+        "learning": (
+            "노는 방식은 꽤 다르지만, 서로의 단골에 한 번씩 따라가 보면 "
+            "몰랐던 재미를 찾을 수 있어요."
+        ),
+    }
+
+
+def test_care_copy_follows_the_decided_wording() -> None:
+    assert {
+        band: RELATIONSHIP_STRENGTH_COPY[("care", band)]
+        for band in ("strong", "adjusting", "learning")
+    } == {
+        "strong": (
+            "원하는 위로와 챙겨주는 방식이 잘 맞아서, 힘든 날 굳이 말하지 않아도 위로가 닿아요."
+        ),
+        "adjusting": (
+            "원하는 위로가 조금 다르지만, 챙겨주는 마음이 엇나갈 만큼 차이 나지는 않아요."
+        ),
+        "learning": (
+            "원하는 위로는 꽤 다르지만, 서툰 위로도 마음만은 진심이라는 것만 알면 충분해요."
+        ),
+    }
+    assert RELATIONSHIP_HABIT_COPY["care"] == (
+        '힘든 날엔 "오늘은 그냥 들어줘"처럼 원하는 위로를 먼저 말해주면, '
+        "엉뚱한 위로에 서운할 일이 없어요."
+    )
+
+
+def test_conflict_copy_follows_the_decided_wording() -> None:
+    assert {
+        band: RELATIONSHIP_STRENGTH_COPY[("conflict", band)]
+        for band in ("strong", "adjusting", "learning")
+    } == {
+        "strong": "서운함을 푸는 방식이 비슷해서, 다투고 나서도 금방 원래대로 돌아와요.",
+        "adjusting": "서운함을 푸는 속도가 조금 다르지만, 한쪽이 답답해질 만큼 차이 나지는 않아요.",
+        "learning": (
+            "서운함을 푸는 방식은 꽤 다르지만, 서로 다르다는 것만 알아도 오해가 훨씬 줄어요."
+        ),
+    }
+    assert RELATIONSHIP_HABIT_COPY["conflict"] == (
+        '서운함이 생겼을 때 "지금 얘기할래, 좀 있다 할래?" 한마디만 먼저 물어봐도, '
+        "싸움이 길어지지 않아요."
+    )
+
+
+def test_distance_strength_copy_follows_the_decided_wording() -> None:
+    # 2026-12-18 사용자 결정 문구. 60점 미만은 차이를 인정하고 답장 오해만 짚는다.
+    assert {
+        band: RELATIONSHIP_STRENGTH_COPY[("distance", band)]
+        for band in ("strong", "adjusting", "learning")
+    } == {
+        "strong": "원하는 연락 정도가 비슷해서, 답장을 기다리며 애태울 일이 거의 없어요.",
+        "adjusting": "연락 텀이 조금 다르지만, 한쪽이 서운해질 만큼 차이 나지는 않아요.",
+        "learning": (
+            "원하는 연락 정도는 꽤 다르지만, 답장이 늦는 게 마음이 없어서가 아니라는 것만 알면 "
+            "충분해요."
+        ),
+    }
+    assert RELATIONSHIP_HABIT_COPY["distance"] == (
+        '바쁠 땐 "나 오늘 정신없어" 한마디만 남겨두면, 답장이 늦어도 서로 불안해하지 않아요.'
+    )
 
 
 def test_strongest_dimensions_returns_every_tied_area_in_order() -> None:
