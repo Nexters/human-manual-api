@@ -173,12 +173,11 @@ def test_places_each_friend_in_the_area_they_match_best() -> None:
         )
 
         assert [item.best_area for item in ranking.rankings] == ["distance", "pace", None]
-        assert ranking.rankings[0].preview == (
-            "원하는 연락 정도가 비슷해서, 답장을 기다리며 애태울 일이 거의 없어요."
-        )
-        assert ranking.rankings[1].preview == (
-            '노는 방식이 비슷해서, "어디 갈래?" 한마디면 바로 약속이 잡혀요.'
-        )
+        assert ranking.rankings[0].headline == "한정판 환상의 장난감"
+        assert ranking.rankings[0].preview == "설명 안 해도 알아들어요. 이런 조합 흔치 않습니다."
+        assert ranking.rankings[1].headline == "호환성 좋은 장난감"
+        assert ranking.rankings[1].preview == "달라도 잘 맞물려요. 서로 애쓸 일이 적은 사이."
+        assert ranking.rankings[2].headline is None
         assert ranking.rankings[2].preview is None
 
     asyncio.run(run())

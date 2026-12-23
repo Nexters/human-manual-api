@@ -615,7 +615,11 @@ def test_returns_latest_unique_compatibility_scores_as_a_ranking() -> None:
     assert [item["nickname"] for item in body["rankings"]] == ["첫째", "둘째"]
     assert [item["score"] for item in body["rankings"]] == [85, 85]
     assert body["rankings"][0]["image_url"].startswith("https://testserver/assets/characters/")
-    assert all(item["preview"] for item in body["rankings"])
+    assert all(item["headline"] == "호환성 좋은 장난감" for item in body["rankings"])
+    assert all(
+        item["preview"] == "달라도 잘 맞물려요. 서로 애쓸 일이 적은 사이."
+        for item in body["rankings"]
+    )
     assert {item["best_area"] for item in body["rankings"]} <= {
         "distance",
         "conflict",

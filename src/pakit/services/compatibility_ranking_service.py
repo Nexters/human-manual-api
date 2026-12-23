@@ -5,7 +5,7 @@ from pakit.services.compatibility_service import (
     CompatibilityUnavailableError,
     DimensionKey,
     calculate_scores,
-    compatibility_preview,
+    compatibility_headline,
     strongest_dimensions,
 )
 from pakit.services.result_repository import ResultRepository
@@ -28,6 +28,7 @@ class CompatibilityRankingItemData:
     score: int
     tested_at: datetime
     best_area: DimensionKey | None
+    headline: str | None
     preview: str | None
 
 
@@ -76,10 +77,10 @@ async def get_compatibility_ranking(
         try:
             scores = calculate_scores(owner, partner)
         except CompatibilityUnavailableError:
-            best_area, preview = None, None
+            best_area, headline, preview = None, None, None
         else:
             best_area = strongest_dimensions(scores)[0]
-            preview = compatibility_preview(owner, partner, best_area, getattr(scores, best_area))
+            headline, preview = compatibility_headline(event.score)
         rank = (
             rankings[-1].rank
             if rankings and rankings[-1].score == event.score
@@ -97,6 +98,7 @@ async def get_compatibility_ranking(
                 score=event.score,
                 tested_at=event.occurred_at,
                 best_area=best_area,
+                headline=headline,
                 preview=preview,
             )
         )

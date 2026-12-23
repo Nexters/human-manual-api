@@ -998,18 +998,6 @@ def _strength_band_for(
     return ("learning", "adjusting", "strong")[reached]
 
 
-def compatibility_preview(
-    mine: SubmissionResultData, friend: SubmissionResultData, area: DimensionKey, score: int
-) -> str | None:
-    """지도 구역의 강점을 보여주고, 강점으로 단정하기 어려우면 같은 영역의 팁을 쓴다."""
-    if mine.compatibility_profile is None or friend.compatibility_profile is None:
-        return None
-    band = _strength_band_for(area, score, mine.compatibility_profile, friend.compatibility_profile)
-    if band == "strong":
-        return RELATIONSHIP_STRENGTH_COPY[(area, band)]
-    return RELATIONSHIP_HABIT_COPY[area]
-
-
 def _relationship_tip_description(
     mine: CompatibilityPersonData,
     friend: CompatibilityPersonData,

@@ -20,7 +20,8 @@ COMPATIBILITY_RANKING_RESPONSE_EXAMPLE: dict[str, Any] = {
             "score": 91,
             "tested_at": "2026-08-27T12:30:00+09:00",
             "best_area": "conflict",
-            "preview": "서운함을 푸는 방식이 비슷해서, 다투고 나서도 금방 원래대로 돌아와요.",
+            "headline": "한정판 환상의 장난감",
+            "preview": "설명 안 해도 알아들어요. 이런 조합 흔치 않습니다.",
         },
         {
             "rank": 2,
@@ -33,7 +34,8 @@ COMPATIBILITY_RANKING_RESPONSE_EXAMPLE: dict[str, Any] = {
             "score": 84,
             "tested_at": "2026-08-27T11:20:00+09:00",
             "best_area": "pace",
-            "preview": '노는 방식이 비슷해서, "어디 갈래?" 한마디면 바로 약속이 잡혀요.',
+            "headline": "호환성 좋은 장난감",
+            "preview": "달라도 잘 맞물려요. 서로 애쓸 일이 적은 사이.",
         },
     ],
 }
@@ -267,8 +269,9 @@ class CompatibilityRankingItemOutput(BaseModel):
     image_url: str = Field(description="상대 캐릭터 이미지 절대 URL")
     score: int = Field(ge=0, le=100, description="해당 상대와의 최신 궁합 점수")
     tested_at: datetime = Field(description="해당 상대와 마지막으로 궁합을 완료한 시각")
+    headline: str | None = Field(description="최신 궁합 점수에 해당하는 케미 제목")
     preview: str | None = Field(
-        description="지도 구역에서 잘 맞는 이유 또는 관계 팁 한 문장. 분석 불가 시 null"
+        description="최신 궁합 점수에 해당하는 케미 설명. 분석 불가 시 null"
     )
     best_area: Literal["distance", "conflict", "care", "pace"] | None = Field(
         description=(

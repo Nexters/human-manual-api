@@ -43,21 +43,8 @@ from pakit.services.compatibility_service import (
     build_compatible_friends,
     calculate_scores,
     compatibility_headline,
-    compatibility_preview,
     strongest_dimensions,
 )
-
-
-def test_preview_uses_area_strength_only_when_supported() -> None:
-    axes = AxisScoresData(50, 50, 50, 50)
-    mine = _result(code="mine0001", nickname="지은", mbti="ENTP", scores=axes)
-    friend = _result(code="frnd0001", nickname="선우", mbti="ISFJ", scores=axes)
-    for area in ("distance", "conflict", "pace"):
-        assert (
-            compatibility_preview(mine, friend, area, 74)
-            == RELATIONSHIP_STRENGTH_COPY[(area, "strong")]
-        )
-        assert compatibility_preview(mine, friend, area, 73) == RELATIONSHIP_HABIT_COPY[area]
 
 
 def test_weights_relationship_answers_at_ninety_percent_and_mbti_at_ten_percent() -> None:
@@ -1109,12 +1096,6 @@ def test_care_score_and_label_come_from_the_same_table(
     care = build_compatibility(mine, friend).details[2]
 
     assert (care.score, care.label) == (score, label)
-    expected = (
-        RELATIONSHIP_STRENGTH_COPY[("care", "strong")]
-        if label == "서로의 챙김이 잘 닿아요"
-        else RELATIONSHIP_HABIT_COPY["care"]
-    )
-    assert compatibility_preview(mine, friend, "care", score) == expected
 
 
 def test_covers_every_support_and_affection_pair_in_both_directions() -> None:
