@@ -13,7 +13,11 @@ from pakit.api.schemas.assessment_submissions import ErrorResponse
 from pakit.api.schemas.romantic_reports import (
     RomanticReportOutput,
 )
-from pakit.services.payment_service import PaymentRepository
+from pakit.services.payment_service import (
+    ROMANTIC_REPORT_PRODUCT_CODE,
+    PaymentRepository,
+    RomanticReportPurchase,
+)
 from pakit.services.romantic_profile_builder import RomanticProfileUnavailableError
 from pakit.services.romantic_report_generator import (
     RomanticReportGenerationError,
@@ -59,7 +63,11 @@ async def generate_paid_romantic_report(
     generator: Annotated[RomanticReportGenerator | None, Depends(get_romantic_report_generator)],
 ) -> RomanticReportOutput | JSONResponse:
     order = await payment_repository.get_for_user(order_id, user.id)
-    if order is None:
+    if (
+        order is None
+        or order.product_code != ROMANTIC_REPORT_PRODUCT_CODE
+        or not isinstance(order.purchase, RomanticReportPurchase)
+    ):
         return _error(404, "PAYMENT_ORDER_NOT_FOUND", "결제 주문을 찾을 수 없습니다.")
     if order.status != "APPROVED":
         return _error(402, "PAYMENT_REQUIRED", "승인된 결제가 필요합니다.")

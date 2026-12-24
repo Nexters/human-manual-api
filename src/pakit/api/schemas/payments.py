@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from pakit.api.schemas.romantic_reports import RomanticReportCreateInput
 from pakit.services.payment_service import PaymentOrder, PaymentReadyResult
@@ -61,9 +61,9 @@ class PaymentOrderOutput(BaseModel):
 
 class MyPaymentOrderOutput(PaymentOrderOutput):
     mine_result_code: str = Field(description="구매자 본인의 테스트 결과 코드")
-    partner_result_code: str = Field(description="상대방의 테스트 결과 코드")
-    mine_gender: str = Field(description="구매 당시 본인의 성별")
-    partner_gender: str = Field(description="구매 당시 상대방의 성별")
+    partner_result_code: str | None = Field(description="상대방의 테스트 결과 코드")
+    mine_gender: str | None = Field(description="구매 당시 본인의 성별")
+    partner_gender: str | None = Field(description="구매 당시 상대방의 성별")
     relationship_kind: Literal["romantic", "friend"] | None = Field(
         default=None,
         description="구매 당시 고른 두 사람의 관계. 묻기 전에 만들어진 주문에는 없다.",
@@ -88,3 +88,14 @@ class MyPaymentOrdersOutput(BaseModel):
 
 class KakaoPayReadyOutput(PaymentOrderOutput):
     redirect_url: KakaoPayRedirectOutput = Field(description="접속 환경별 카카오페이 결제 화면 URL")
+
+
+class PersonalReadyInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    mine_result_code: str = Field(pattern=r"^[A-Za-z0-9_-]{8}$")
+
+
+class PersonalReportOutput(BaseModel):
+    nickname: str
+    content: str
+    created_at: datetime

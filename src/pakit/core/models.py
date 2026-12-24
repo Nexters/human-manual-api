@@ -184,3 +184,17 @@ class ReportShareRecord(Base):
         ForeignKey("romantic_relationship_reports.report_code", ondelete="CASCADE")
     )
     sections: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+
+
+class PersonalReportRecord(Base):
+    __tablename__ = "personal_reports"
+
+    order_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("payment_orders.order_id", ondelete="CASCADE"), primary_key=True
+    )
+    nickname: Mapped[str] = mapped_column(String(20))
+    content: Mapped[str] = mapped_column(Text)
+    model: Mapped[str] = mapped_column(String(64))
+    prompt_version: Mapped[str] = mapped_column(String(64))
+    profile_version: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -35,6 +35,7 @@ jobs:
           envs: PAKIT_ENVIRONMENT,PAKIT_ADMIN_USERNAME,PAKIT_ADMIN_PASSWORD,PAKIT_USAGE_TRACKING_STARTED_AT,PAKIT_KAKAO_REST_API_KEY,PAKIT_KAKAO_CLIENT_SECRET,PAKIT_KAKAO_REDIRECT_URI,PAKIT_KAKAOPAY_CID,PAKIT_KAKAOPAY_SECRET_KEY,PAKIT_FRONTEND_AUTH_REDIRECT_URL,PAKIT_FRONTEND_PAYMENT_REDIRECT_URL,PAKIT_SESSION_SECRET,PAKIT_OPENAI_API_KEY,PAKIT_OPENAI_MODEL
           request_pty: true
           script: |
+            set -e
             # 1. 서버 내부 프로젝트 폴더로 이동
             cd /home/ubuntu/my-fastapi
             
@@ -69,6 +70,9 @@ jobs:
                 raise SystemExit(f"Missing required GitHub Secrets: {', '.join(missing)}")
             if any("\n" in value or "\r" in value for value in values.values()):
                 raise SystemExit("Deployment secrets must not contain line breaks")
+
+            if values["PAKIT_KAKAOPAY_CID"].strip() == "TC0ONETIME":
+                raise SystemExit("Production deployment requires a live KakaoPay CID")
 
             env_path = Path(".env")
             existing = env_path.read_text() if env_path.exists() else ""

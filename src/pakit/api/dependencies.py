@@ -53,6 +53,8 @@ def get_payment_gateway(
 ) -> PaymentGateway | None:
     if settings.kakaopay_cid is None or settings.kakaopay_secret_key is None:
         return None
+    if settings.environment == "production" and settings.kakaopay_cid.strip() == "TC0ONETIME":
+        return None
     return KakaoPayClient(
         cid=settings.kakaopay_cid,
         secret_key=settings.kakaopay_secret_key.get_secret_value(),

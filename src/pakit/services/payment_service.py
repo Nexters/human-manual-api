@@ -11,9 +11,12 @@ from pakit.services.romantic_report_repository import (
     RomanticReportRepository,
 )
 
+PERSONAL_REPORT_PRICE_KRW = 990
+PERSONAL_REPORT_PRODUCT_CODE = "personal-report-v1"
+PERSONAL_REPORT_NAME = "Pakit 비밀 사용 설명서"
 ROMANTIC_REPORT_PRICE_KRW = 990
 ROMANTIC_REPORT_PRODUCT_CODE = "romantic-report-v1"
-# 상품도 가격도 하나지만, 결제창과 결제 내역에 연인이라고 뜨면
+# 결제창과 결제 내역에 연인이라고 뜨면
 # 친구로 산 사람이 잘못 샀다고 느낀다.
 _ITEM_NAME_BY_KIND = {
     "romantic": "Pakit 연인 관계 설명서",
@@ -27,7 +30,7 @@ def item_name_for(relationship_kind: str | None) -> str:
 
 
 # 설명서 생성 선점이 이 시간을 넘기면 끊긴 것으로 보고 다시 잡을 수 있게 한다.
-# OpenAI 타임아웃(최대 180초)보다 넉넉히 길어야 생성 중인 요청을 가로채지 않는다.
+# OpenAI 타임아웃(최대 240초)보다 넉넉히 길어야 생성 중인 요청을 가로채지 않는다.
 REPORT_CLAIM_TIMEOUT_SECONDS = 300
 
 PaymentStatus = Literal["CREATED", "READY", "APPROVED", "CANCELED", "FAILED"]
@@ -51,12 +54,22 @@ class RomanticReportPurchase:
 
 
 @dataclass(frozen=True)
+class PersonalReportPurchase:
+    mine_result_code: str
+    mine_gender: str | None
+    partner_result_code: None = None
+    partner_gender: None = None
+    relationship_kind: None = None
+    concern: None = None
+
+
+@dataclass(frozen=True)
 class PaymentOrder:
     order_id: str
     user_id: int
     product_code: str
     product_name: str
-    purchase: RomanticReportPurchase
+    purchase: RomanticReportPurchase | PersonalReportPurchase
     amount: int
     status: PaymentStatus
     tid: str | None
@@ -129,8 +142,10 @@ class PaymentRepository(Protocol):
     ) -> PaymentOrder | None: ...
 
     async def create_order(
-        self, user_id: int, purchase: RomanticReportPurchase
+        self, user_id: int, purchase: RomanticReportPurchase | PersonalReportPurchase
     ) -> PaymentOrder: ...
+
+    async def lock_personal_purchase(self, order: PaymentOrder) -> PaymentOrder: ...
 
     async def set_ready(self, order_id: str, tid: str) -> PaymentOrder: ...
 
@@ -278,14 +293,26 @@ async def prepare_payment(
     )
 
     order = await repository.create_order(user_id, purchase)
+    return await ready_order_payment(order, repository, gateway, approval_url, cancel_url, fail_url)
+
+
+async def ready_order_payment(
+    order: PaymentOrder,
+    repository: PaymentRepository,
+    gateway: PaymentGateway,
+    approval_url: str,
+    cancel_url: str,
+    fail_url: str,
+) -> ReadyPayment:
+    user_id = order.user_id
     try:
         redirect = await gateway.ready(
             PaymentReadyRequest(
                 order_id=order.order_id,
                 partner_user_id=payment_partner_user_id(user_id),
-                item_name=item_name_for(purchase.relationship_kind),
-                item_code=ROMANTIC_REPORT_PRODUCT_CODE,
-                amount=ROMANTIC_REPORT_PRICE_KRW,
+                item_name=order.product_name,
+                item_code=order.product_code,
+                amount=order.amount,
                 approval_url=approval_url.replace("ORDER_ID", order.order_id),
                 cancel_url=cancel_url.replace("ORDER_ID", order.order_id),
                 fail_url=fail_url.replace("ORDER_ID", order.order_id),
@@ -329,6 +356,8 @@ async def approve_payment(
     order = await repository.get_for_user(order_id, user_id)
     if order is None:
         raise PaymentOrderNotFoundError
+    if order.product_code == PERSONAL_REPORT_PRODUCT_CODE and order.status == "READY":
+        order = await repository.lock_personal_purchase(order)
     if order.status == "APPROVED":
         return order
     if order.status != "READY" or order.tid is None:

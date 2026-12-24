@@ -65,7 +65,10 @@ class ResultCodeGenerationError(RuntimeError):
 RESULT_CODE_GENERATION_ATTEMPTS = 5
 
 
-def _validate_answers(submission: AssessmentSubmission) -> None:
+def validate_submission(submission: AssessmentSubmission) -> None:
+    if submission.assessment_version != ASSESSMENT_VERSION:
+        raise UnsupportedAssessmentVersionError
+
     question_ids = [answer.question_id for answer in submission.answers]
     if len(question_ids) != len(set(question_ids)):
         raise InvalidSubmissionError("문항 답변은 중복될 수 없습니다.")
@@ -223,10 +226,7 @@ async def submit_assessment(
     *,
     user_id: int | None = None,
 ) -> SubmissionResultData:
-    if submission.assessment_version != ASSESSMENT_VERSION:
-        raise UnsupportedAssessmentVersionError
-
-    _validate_answers(submission)
+    validate_submission(submission)
     classification = classify_submission(submission)
     for _ in range(RESULT_CODE_GENERATION_ATTEMPTS):
         result = _build_result(submission, token_urlsafe(6), classification)

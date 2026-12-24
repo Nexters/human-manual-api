@@ -73,7 +73,13 @@ def create_app() -> FastAPI:
     ) -> Response:
         response = await call_next(request)
         if request.url.path == "/admin" or request.url.path.startswith(
-            ("/admin/", "/api/admin/", "/api/relationship-reports/")
+            (
+                "/admin/",
+                "/api/admin/",
+                "/api/relationship-reports/",
+                "/api/personal-reports/",
+                "/api/payments/",
+            )
         ):
             response.headers["Cache-Control"] = "no-store"
         return response

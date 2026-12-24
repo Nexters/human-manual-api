@@ -242,6 +242,21 @@ src/pakit/
   서로를 이해하는 가장 재미있는 방법, <strong>Pakit</strong>
 </div>
 
+## 개인 비밀 사용 설명서
+
+`uv run alembic upgrade head`로 `20261224_12`까지 적용합니다. 기존 카카오 로그인,
+카카오페이 가맹점 및 콜백 설정과 `PAKIT_OPENAI_API_KEY`를 사용합니다. 실제 판매 시에는
+개발 CID 대신 운영 CID와 대응하는 운영 키가 필요합니다. 운영 배포와 결제 게이트웨이는 테스트 CID `TC0ONETIME`을 차단합니다. 개인 상품은 GPT-5.6 Terra High,
+기본 서비스 등급, medium, 요약 미요청, store false로 생성합니다.
+
+- 로그인 후 `POST /api/payments/kakaopay/personal/ready`에 `{"mine_result_code":"aB3dE7_x"}`를
+  보냅니다. 가격은 서버에서 990원으로 고정합니다. 기구매 시 409와 기존 order_id를 반환합니다.
+- 기존 카카오페이 승인 콜백과 주문 조회를 사용합니다. `personal-report-v1`은 상대 코드·성별이
+  null이며 본인 성별도 미입력 시 null입니다.
+- `POST /api/personal-reports/orders/{order_id}`는 생성 중 202, 완료 시 200과 nickname,
+  content, created_at을 반환합니다. 202 이후 같은 경로에 `?poll=true`로 진행 상태를 확인합니다.
+  실패 시 같은 주문으로 다시 요청하며, 구매한 계정만 열 수 있습니다.
+
 ## 유료 AI 관계 설명서 실험
 
 연인용 프롬프트와 입력 변환 규칙은
@@ -272,7 +287,7 @@ AI 생성 요청은 최대 150초까지 기다리며, 운영 Nginx는
 찾을 수 없는 경우에는 `PAYMENT_MINE_RESULT_NOT_FOUND` 또는
 `PAYMENT_PARTNER_RESULT_NOT_FOUND`를 반환하며 결제 주문을 만들지 않습니다.
 로그인 사용자는 `GET /api/payments/kakaopay`에서 결제가 승인된 주문을 최신순으로 조회할 수
-있습니다. 각 항목은 본인·상대 결과 코드와 구매 당시 성별(`mine_gender`, `partner_gender`)을 반환합니다.
+있습니다. 관계 상품은 본인·상대 결과 코드와 구매 당시 성별(`mine_gender`, `partner_gender`)을 반환합니다.
 결과 코드로 구매 대상을 표시하고, `fulfillment_reference`가 있으면 이미
 생성되어 다시 열 수 있는 유료 관계 설명서입니다. 결제 준비만 했거나 취소·실패한 주문은
 결제 내역에 포함하지 않습니다.

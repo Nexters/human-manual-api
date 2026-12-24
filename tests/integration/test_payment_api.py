@@ -679,3 +679,124 @@ def test_single_order_carries_the_pair_and_relationship_for_the_loading_screen()
     assert body["partner_result_code"] == PURCHASE["partner_result_code"]
     assert body["relationship_kind"] == "friend"
     assert body["product_name"] == "Pakit 친구 관계 설명서"
+
+
+def test_personal_checkout_and_fulfillment() -> None:
+    import asyncio
+    from collections.abc import AsyncIterator
+    from unittest.mock import patch
+
+    from httpx2 import ASGITransport, AsyncClient
+    from pydantic import SecretStr
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+    from pakit.api.schemas.assessment_submissions import ASSESSMENT_SUBMISSION_EXAMPLE
+    from pakit.core.database import get_database_session
+    from pakit.core.models import AssessmentResultRecord, Base
+
+    async def run() -> None:
+        engine = create_async_engine("sqlite+aiosqlite://")
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        sessions = async_sessionmaker(engine, expire_on_commit=False)
+
+        async def dependency() -> AsyncIterator[AsyncSession]:
+            async with sessions() as session:
+                yield session
+
+        app = create_app()
+
+        class PersonalGateway(FakePaymentGateway):
+            async def ready(self, request: PaymentReadyRequest) -> PaymentReadyResult:
+                from dataclasses import replace
+
+                return replace(await super().ready(request), tid=request.order_id[:20])
+
+        gateway = PersonalGateway()
+        app.dependency_overrides[get_database_session] = dependency
+        app.dependency_overrides[get_payment_gateway] = lambda: gateway
+        settings = Settings(_env_file=None)
+        app.dependency_overrides[get_settings] = lambda: settings
+        example = ASSESSMENT_SUBMISSION_EXAMPLE
+        async with sessions() as db:
+            for code, owner in [("MINE0001", 42), ("LEGACY01", 42), ("OTHER001", 43)]:
+                db.add(
+                    AssessmentResultRecord(
+                        result_code=code,
+                        user_id=owner,
+                        assessment_version="2026-08-20.1",
+                        content_version="sample",
+                        result_snapshot={"participant": example["participant"]},
+                        response_snapshot=None
+                        if code == "LEGACY01"
+                        else {k: v for k, v in example.items() if k != "participant"},
+                    )
+                )
+            await db.commit()
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            url = "/api/payments/kakaopay/personal/ready"
+            body = {"mine_result_code": "MINE0001"}
+            assert (await client.post(url, json=body)).status_code == 401
+            denied = await client.post(f"/api/personal-reports/orders/{ORDER_ID}")
+            assert denied.status_code == 401
+            assert denied.headers["cache-control"] == "no-store"
+            app.dependency_overrides[require_current_user] = lambda: USER
+            assert (await client.post(url, json=body)).status_code == 503
+            settings.openai_api_key = SecretStr("fake")
+            assert (await client.post(url, json={**body, "amount": 1})).status_code == 422
+            for code, status in [("LEGACY01", 409), ("OTHER001", 403), ("MISSING1", 404)]:
+                assert (
+                    await client.post(url, json={"mine_result_code": code})
+                ).status_code == status
+            assert gateway.ready_request is None
+            ready = (await client.post(url, json=body)).json()
+            assert ready["amount"] == 990 and ready["product_code"] == "personal-report-v1"
+            assert gateway.ready_request is not None
+            assert gateway.ready_request.item_name == "Pakit 비밀 사용 설명서"
+            order = ready["order_id"]
+            path = f"/api/personal-reports/orders/{order}"
+            assert (await client.post(path)).status_code == 402
+            second = (await client.post(url, json=body)).json()["order_id"]
+            canceled = (await client.post(url, json=body)).json()["order_id"]
+            assert (
+                await client.get(f"/api/payments/kakaopay/{canceled}/cancel")
+            ).status_code == 307
+            assert (
+                await client.post(f"/api/personal-reports/orders/{canceled}")
+            ).status_code == 402
+            approve = f"/api/payments/kakaopay/{order}/approve?pg_token=pg-token"
+            for _ in range(2):
+                assert (await client.get(approve)).status_code == 307
+            # 두 결제창을 열어 둬도 앞서 승인된 주문으로 돌아간다.
+            returned = await client.get(approve.replace(order, second))
+            assert returned.status_code == 307 and order in returned.headers["location"]
+            assert gateway.approval_calls == 1
+            duplicate = await client.post(url, json=body)
+            assert duplicate.status_code == 409 and duplicate.json()["order_id"] == order
+            assert (
+                await client.post(f"/api/relationship-reports/romantic/orders/{order}")
+            ).status_code == 404
+            item = (await client.get("/api/payments/kakaopay")).json()["items"][0]
+            assert item["partner_result_code"] is None
+            with patch(
+                "pakit.services.personal_reports.generate_personal_report",
+                side_effect=[ValueError(), "saved"],
+            ) as generate:
+                app.dependency_overrides[require_current_user] = lambda: StoredUser(43, NOW, NOW)
+                assert (await client.post(path)).status_code == 404
+                app.dependency_overrides[require_current_user] = lambda: USER
+                assert (await client.post(path + "?poll=true")).status_code == 502
+                generate.assert_not_called()
+                assert (await client.post(path)).status_code == 202
+                assert (await client.post(path + "?poll=true")).status_code == 502
+                assert (await client.post(path)).status_code == 202
+                for _ in range(2):
+                    response = await client.post(path)
+                    assert response.headers["cache-control"] == "no-store"
+                    assert response.json()["content"] == "saved"
+                assert generate.call_count == 2
+            app.dependency_overrides[require_current_user] = lambda: StoredUser(43, NOW, NOW)
+            assert (await client.post(path)).status_code == 404
+        await engine.dispose()
+
+    asyncio.run(run())

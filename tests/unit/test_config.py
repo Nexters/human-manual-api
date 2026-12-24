@@ -1,5 +1,6 @@
 from pydantic import SecretStr
 
+from pakit.api.dependencies import get_payment_gateway
 from pakit.core.config import Settings
 
 
@@ -32,3 +33,18 @@ def test_admin_and_usage_tracking_are_disabled_by_default() -> None:
     assert settings.frontend_payment_redirect_url.endswith("/payments/kakaopay/complete")
     assert settings.session_secret is None
     assert settings.openai_timeout_seconds == 150
+
+
+def test_production_rejects_kakaopay_test_merchant() -> None:
+    settings = Settings(
+        _env_file=None,
+        environment="production",
+        kakaopay_cid="TC0ONETIME",
+        kakaopay_secret_key=SecretStr("fake"),
+    )
+    assert get_payment_gateway(settings) is None
+    assert get_payment_gateway(settings.model_copy(update={"environment": "local"})) is not None
+    assert (
+        get_payment_gateway(settings.model_copy(update={"kakaopay_cid": "live-example"}))
+        is not None
+    )
