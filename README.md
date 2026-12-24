@@ -311,3 +311,13 @@ PAKIT_FRONTEND_PAYMENT_REDIRECT_URL=https://pakit.kr/payments/kakaopay/complete
 
 `GET /api/auth/me/results` 및 계정 케미의 결과 요약은 `is_legacy`를 포함합니다.
 원본 응답 스냅샷이 없는 기존 결과는 `true`이며, 기본 결과 열람은 유지됩니다.
+
+### 유료 관계 설명서 선택 공유
+
+배포 전에 `uv run alembic upgrade head`로 공유 테이블을 적용한다. 승인된 주문의 구매자 세션으로 `/api/relationship-reports/romantic/orders/{order_id}/share`에 요청한다.
+
+- GET은 10개 원문 항목과 기존 링크 정보를 반환한다.
+- POST에 `{"selected":[7,8,9]}`를 보내면 `token`과 `selected`를 반환한다. 이미 링크가 있거나 항목 경계를 확인할 수 없으면 409다.
+- PUT에 `{"token":"<발급값>","selected":[1,7]}`을 보내면 주소를 유지하고 공개 항목을 교체한다. 삭제됐거나 교체된 토큰은 404다.
+- DELETE에 `{"token":"<발급값>"}`을 보내면 해당 링크를 해제한다.
+- 로그인 없이 POST `/api/relationship-reports/shared`에 같은 토큰 본문을 보내면 선택된 항목의 번호, 제목, 본문만 반환한다. 해제된 링크는 404다. 토큰을 로그나 쿼리 문자열에 남기지 않는다.

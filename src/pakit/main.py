@@ -67,12 +67,14 @@ def create_app() -> FastAPI:
     )
 
     @application.middleware("http")
-    async def prevent_admin_caching(
+    async def prevent_private_caching(
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
         response = await call_next(request)
-        if request.url.path == "/admin" or request.url.path.startswith(("/admin/", "/api/admin/")):
+        if request.url.path == "/admin" or request.url.path.startswith(
+            ("/admin/", "/api/admin/", "/api/relationship-reports/")
+        ):
             response.headers["Cache-Control"] = "no-store"
         return response
 

@@ -171,3 +171,16 @@ class PaymentOrderRecord(Base):
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ReportShareRecord(Base):
+    __tablename__ = "report_shares"
+
+    order_id: Mapped[str] = mapped_column(
+        ForeignKey("payment_orders.order_id", ondelete="CASCADE"), primary_key=True
+    )
+    token: Mapped[str] = mapped_column(String(43), unique=True)
+    report_code: Mapped[str] = mapped_column(
+        ForeignKey("romantic_relationship_reports.report_code", ondelete="CASCADE")
+    )
+    sections: Mapped[list[dict[str, Any]]] = mapped_column(JSON)

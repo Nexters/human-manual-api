@@ -7,6 +7,7 @@ from pakit.api.routes import (
     compatibility,
     health,
     payments,
+    report_shares,
     romantic_reports,
 )
 
@@ -19,4 +20,5 @@ api_router.include_router(assessments.results_router)
 api_router.include_router(compatibility.router)
 api_router.include_router(compatibility.ranking_router)
 api_router.include_router(romantic_reports.router)
+api_router.include_router(report_shares.router)
 api_router.include_router(admin.router)
