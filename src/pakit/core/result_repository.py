@@ -21,6 +21,7 @@ from pakit.domain.assessment_submission import (
     UnboxingItemData,
     UnboxingKitData,
 )
+from pakit.services.friend_chat import chat_from_responses
 from pakit.services.result_content import FEATURE_TAGS
 from pakit.services.result_repository import ResultCodeConflictError
 
@@ -124,6 +125,7 @@ def _result_from_snapshot(
             if compatibility_profile is not None
             else None
         ),
+        friend_chat=tuple(snapshot["friend_chat"]) if snapshot.get("friend_chat") else None,
         is_legacy=is_legacy,
     )
 
@@ -168,8 +170,11 @@ class SqlAlchemyResultRepository:
         )
         if record is None:
             return None
+        snapshot = record.result_snapshot
+        if "friend_chat" not in snapshot:
+            snapshot = {**snapshot, "friend_chat": chat_from_responses(record.response_snapshot)}
         return _result_from_snapshot(
-            record.result_snapshot,
+            snapshot,
             is_legacy=record.response_snapshot is None,
         )
 

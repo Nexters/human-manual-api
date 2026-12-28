@@ -36,6 +36,8 @@ class Settings(BaseSettings):
     admin_username: str | None = None
     admin_password: SecretStr | None = None
     usage_tracking_started_at: datetime | None = None
+    kakao_javascript_key: str | None = None
+    kakao_admin_key: SecretStr | None = None
     kakao_rest_api_key: str | None = None
     kakao_client_secret: SecretStr | None = None
     kakao_redirect_uri: str | None = None

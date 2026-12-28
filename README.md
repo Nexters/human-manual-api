@@ -337,3 +337,11 @@ PAKIT_FRONTEND_PAYMENT_REDIRECT_URL=https://pakit.kr/payments/kakaopay/complete
 - PUT에 `{"token":"<발급값>","selected":[1,7]}`을 보내면 주소를 유지하고 공개 항목을 교체한다. 삭제됐거나 교체된 토큰은 404다.
 - DELETE에 `{"token":"<발급값>"}`을 보내면 해당 링크를 해제한다.
 - 로그인 없이 POST `/api/relationship-reports/shared`에 같은 토큰 본문을 보내면 선택된 항목의 번호, 제목, 본문만 반환한다. 해제된 링크는 404다. 토큰을 로그나 쿼리 문자열에 남기지 않는다.
+
+### 가상 단톡방 카카오톡 공유
+
+1. `uv run alembic upgrade head`로 마이그레이션을 적용한다.
+2. 카카오디벨로퍼스에서 같은 앱의 JavaScript SDK 도메인과 웹 링크 도메인에 프론트 주소(운영 `https://pakit.kr`)를 등록한다.
+3. 앱 → 웹훅 → 카카오톡 공유 웹훅에 POST `https://api.pakit.kr/api/webhooks/kakao/share`를 등록한다. 개발은 별도 테스트 앱과 외부에서 접근 가능한 HTTPS API 주소를 사용한다.
+4. 서버에 `PAKIT_KAKAO_JAVASCRIPT_KEY`와 `PAKIT_KAKAO_ADMIN_KEY`(대표 어드민 키)를 설정한다. 어드민 키는 프론트나 로그에 넣지 않는다. 키가 빠지면 카드가 숨겨진다.
+5. GET `/api/results/{code}/friend-chat`은 지원되지 않으면 null, 지원하면 `{"javascript_key":"공개 JS 키","messages":[]}`로 열린 문장만 반환한다. JS SDK의 serverCallbackArgs에 pakit_result(결과 코드), pakit_share(매 호출 새 UUID)를 전달한다. 인증된 카카오 POST JSON 웹훅만 인정한다. 복사, 취소, 나와의 채팅, 이미 인정된 방으로 재전송 시 그대로인지 검증한다.

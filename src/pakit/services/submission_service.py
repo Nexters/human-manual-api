@@ -26,6 +26,7 @@ from pakit.services.compatibility_service import (
     build_compatible_friends,
 )
 from pakit.services.emotional_processing_service import build_emotional_processing_feature
+from pakit.services.friend_chat import build_friend_chat
 from pakit.services.handling_guide_service import build_handling_guide
 from pakit.services.motivation_service import build_motivation_feature
 from pakit.services.overview_tag_service import build_overview_tags
@@ -204,6 +205,7 @@ def _build_result(
             title=character_story.title,
             description=character_story.description,
         ),
+        friend_chat=build_friend_chat(answers),
         can_do=handling_guide,
         warnings=warnings,
         charging=charging,

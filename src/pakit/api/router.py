@@ -6,6 +6,7 @@ from pakit.api.routes import (
     auth,
     compatibility,
     health,
+    kakao_share,
     payments,
     personal_reports,
     report_shares,
@@ -13,6 +14,7 @@ from pakit.api.routes import (
 )
 
 api_router = APIRouter()
+api_router.include_router(kakao_share.router)
 api_router.include_router(health.router)
 api_router.include_router(auth.router)
 api_router.include_router(payments.router)

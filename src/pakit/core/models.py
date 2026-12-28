@@ -198,3 +198,17 @@ class PersonalReportRecord(Base):
     prompt_version: Mapped[str] = mapped_column(String(64))
     profile_version: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class KakaoShareCredit(Base):
+    __tablename__ = "kakao_share_credits"
+    __table_args__ = (UniqueConstraint("result_code", "share_id"),)
+
+    result_code: Mapped[str] = mapped_column(
+        String(8),
+        ForeignKey("assessment_results.result_code", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    room_digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    share_id: Mapped[str] = mapped_column(String(36))
+    event_digest: Mapped[str] = mapped_column(String(64), unique=True)

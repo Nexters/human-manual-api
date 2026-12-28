@@ -122,3 +122,4 @@ class SubmissionResultData:
     compatible_friends: tuple[CompatibleFriendData, ...]
     compatibility_profile: CompatibilityProfileData | None
     is_legacy: bool = False
+    friend_chat: tuple[str, str, str] | None = None
