@@ -499,7 +499,7 @@ class _ProductFunnel:
         self.converted: dict[date, set[str]] = defaultdict(set)
         self.orders: Counter[date] = Counter()
         self.revenue: Counter[date] = Counter()
-        self.first_day = None if personal else date(2026, 12, 11)
+        self.first_day = date(2026, 12, 28) if personal else date(2026, 12, 11)
         approvals: dict[tuple[str, str | None], datetime] = {}
         for payment in payments:
             if (
@@ -523,7 +523,10 @@ class _ProductFunnel:
             if event.event_name != event_name:
                 continue
             day = _seoul_day(event.occurred_at)
-            if self.first_day is None or day < self.first_day:
+            if day < self.first_day:
+                if personal:
+                    continue
+                # 케미는 기준일보다 이른 실제 클릭 기록도 기존처럼 집계한다.
                 self.first_day = day
             if event.result_code in excluded:
                 continue
@@ -533,11 +536,11 @@ class _ProductFunnel:
                 self.converted[day].add(event.result_code)
 
     def metrics(self, days: list[date]) -> dict[str, Any]:
-        covered = self.first_day is not None and days[-1] >= self.first_day
+        covered = days[-1] >= self.first_day
         clicks = len({code for day in days for code in self.clicks[day]})
         converted = len({code for day in days for code in self.converted[day]})
         return {
-            "clicks_from": max(days[0], self.first_day) if self.first_day and covered else None,
+            "clicks_from": max(days[0], self.first_day) if covered else None,
             "purchase_clicks": clicks if covered else None,
             "converted_results": converted if covered else None,
             "payment_rate": _ratio(converted, clicks) if covered else None,

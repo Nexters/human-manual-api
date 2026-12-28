@@ -574,6 +574,32 @@ def test_personal_sales_do_not_convert_compatibility_clicks_before_tracking() ->
     assert summary["payment_rate"] is None
 
 
+def test_personal_tracking_starts_without_a_first_click() -> None:
+    start = date(2026, 12, 28)
+    dashboard = build_dashboard([], [], [], date_from=date(2026, 12, 27), date_to=start)
+
+    empty = {**UNTRACKED, "clicks_from": start, "purchase_clicks": 0, "converted_results": 0}
+    assert dashboard["daily"][0]["personal"] == UNTRACKED
+    assert dashboard["daily"][1]["personal"] == empty
+    assert dashboard["summary"]["personal"] == empty
+
+
+def test_personal_tracking_counts_only_clicks_from_seoul_midnight() -> None:
+    midnight = datetime(2026, 12, 27, 15, tzinfo=UTC)
+    events = [
+        _event("personal_purchase_clicked", "RESULT01", midnight - timedelta(seconds=1)),
+        _event("personal_purchase_clicked", "RESULT02", midnight),
+    ]
+    dashboard = build_dashboard(
+        [], events, [], date_from=date(2026, 12, 27), date_to=date(2026, 12, 29)
+    )
+
+    assert dashboard["daily"][0]["personal"] == UNTRACKED
+    assert dashboard["daily"][1]["personal"]["purchase_clicks"] == 1
+    assert dashboard["daily"][2]["personal"]["purchase_clicks"] == 0
+    assert dashboard["summary"]["personal"]["purchase_clicks"] == 1
+
+
 def test_dashboard_matches_product_pair_and_time_and_excludes_operator() -> None:
     start = datetime(2026, 12, 28, 14, 59, tzinfo=UTC)
     later = start + timedelta(minutes=1)
