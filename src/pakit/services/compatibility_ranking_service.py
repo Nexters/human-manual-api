@@ -1,7 +1,9 @@
 from dataclasses import dataclass
 from datetime import datetime
 
+from pakit.domain.assessment_submission import AxisScoresData
 from pakit.services.compatibility_service import (
+    DIMENSION_KEYS,
     CompatibilityUnavailableError,
     DimensionKey,
     calculate_scores,
@@ -27,7 +29,7 @@ class CompatibilityRankingItemData:
     image_url: str
     score: int
     tested_at: datetime
-    best_area: DimensionKey | None
+    best_area: DimensionKey
     headline: str | None
     preview: str | None
 
@@ -37,6 +39,17 @@ class CompatibilityRankingData:
     result_code: str
     total: int
     rankings: tuple[CompatibilityRankingItemData, ...]
+
+
+def _legacy_area(left: AxisScoresData, right: AxisScoresData) -> DimensionKey:
+    """궁합 프로필이 없을 때만 성향이 가장 비슷한 축을 지도 배치에 쓴다."""
+    gaps: dict[DimensionKey, int] = {
+        "distance": abs(left.attachment - right.attachment),
+        "conflict": abs(left.expression - right.expression),
+        "care": abs(left.egen - right.egen),
+        "pace": abs(left.routine - right.routine),
+    }
+    return min(DIMENSION_KEYS, key=gaps.__getitem__)
 
 
 def _partner_code(event: StoredCompatibilityEvent, result_code: str) -> str:
@@ -77,7 +90,10 @@ async def get_compatibility_ranking(
         try:
             scores = calculate_scores(owner, partner)
         except CompatibilityUnavailableError:
-            best_area, headline, preview = None, None, None
+            best_area = _legacy_area(
+                owner.unboxing_kit.axis_scores, partner.unboxing_kit.axis_scores
+            )
+            headline, preview = None, None
         else:
             best_area = strongest_dimensions(scores)[0]
             headline, preview = compatibility_headline(event.score)

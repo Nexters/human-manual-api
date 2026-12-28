@@ -172,12 +172,41 @@ def test_places_each_friend_in_the_area_they_match_best() -> None:
             FakeUsageRepository(events),
         )
 
-        assert [item.best_area for item in ranking.rankings] == ["distance", "pace", None]
+        assert [item.best_area for item in ranking.rankings] == ["distance", "pace", "distance"]
         assert ranking.rankings[0].headline == "한정판 환상의 장난감"
         assert ranking.rankings[0].preview == "설명 안 해도 알아들어요. 이런 조합 흔치 않습니다."
         assert ranking.rankings[1].headline == "호환성 좋은 장난감"
         assert ranking.rankings[1].preview == "달라도 잘 맞물려요. 서로 애쓸 일이 적은 사이."
         assert ranking.rankings[2].headline is None
         assert ranking.rankings[2].preview is None
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    ("axes", "expected"),
+    [
+        ((50, 50, 50, 50), "distance"),
+        ((0, 49, 0, 49), "conflict"),
+        ((0, 100, 51, 49), "care"),
+        ((0, 100, 50, 0), "pace"),
+    ],
+)
+def test_legacy_map_uses_closest_axis_in_both_directions(
+    axes: tuple[int, int, int, int], expected: str
+) -> None:
+    async def run() -> None:
+        old = _result("이전 결과")
+        old.unboxing_kit.axis_scores = AxisScoresData(
+            attachment=axes[0], expression=axes[1], routine=axes[2], egen=axes[3]
+        )
+        results = {"MINE0001": _result("나", attachment=50), "FRIEND01": old}
+        events = [_event("MINE0001", "FRIEND01", 68, datetime.now(UTC))]
+        for code in results:
+            ranking = await get_compatibility_ranking(
+                code, FakeResultRepository(results), FakeUsageRepository(events)
+            )
+            assert ranking.rankings[0].best_area == expected
+            assert ranking.rankings[0].score == 68
 
     asyncio.run(run())

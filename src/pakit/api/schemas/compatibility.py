@@ -273,10 +273,11 @@ class CompatibilityRankingItemOutput(BaseModel):
     preview: str | None = Field(
         description="최신 궁합 점수에 해당하는 케미 설명. 분석 불가 시 null"
     )
-    best_area: Literal["distance", "conflict", "care", "pace"] | None = Field(
+    best_area: Literal["distance", "conflict", "care", "pace"] = Field(
         description=(
             "두 사람이 가장 잘 맞는 영역(장난감 지도의 구역). 현재 규칙으로 계산하며 동점이면 "
-            "distance → conflict → care → pace 순서의 앞쪽. 궁합 프로필이 없는 이전 결과는 null"
+            "distance → conflict → care → pace 순서의 앞쪽. "
+            "궁합 프로필이 없으면 성향 점수 차이가 가장 작은 구역"
         )
     )
 
