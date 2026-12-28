@@ -1317,3 +1317,21 @@ def test_rejects_report_purchase_click_with_oversized_result_code() -> None:
     )
 
     assert response.status_code == 422
+
+
+def test_personal_click_only_records_a_valid_saved_result() -> None:
+    mine = client.post("/api/tests/submissions", json=ASSESSMENT_SUBMISSION_EXAMPLE).json()[
+        "result_code"
+    ]
+    before = len(usage_event_repository.events)
+    url = "/api/personal-reports/purchase-click"
+    assert client.post(url, json={"mine_result_code": mine}).status_code == 204
+    assert client.post(url, json={"mine_result_code": "noSuch01"}).status_code == 404
+    assert client.post(url, json={"mine_result_code": "invalid"}).status_code == 422
+    assert usage_event_repository.events[before:] == [
+        {
+            "event_name": "personal_purchase_clicked",
+            "result_code": mine,
+            "related_result_code": None,
+        }
+    ]

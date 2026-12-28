@@ -1,12 +1,17 @@
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from pakit.api.auth_dependencies import require_current_user
-from pakit.api.dependencies import DatabaseSession, get_payment_gateway
+from pakit.api.dependencies import (
+    DatabaseSession,
+    get_payment_gateway,
+    get_result_repository,
+    get_usage_event_repository,
+)
 from pakit.api.routes.payments import OrderId, _error, _gateway_callback_url, _safe_frontend_origin
 from pakit.api.schemas.payments import (
     KakaoPayReadyOutput,
@@ -29,11 +34,29 @@ from pakit.services.payment_service import (
     ready_order_payment,
 )
 from pakit.services.personal_reports import fulfill_personal_order, personal_source
+from pakit.services.result_repository import ResultRepository
+from pakit.services.usage_event_repository import UsageEventRepository
+from pakit.services.usage_tracking_service import record_report_purchase_clicked
 from pakit.services.user_repository import StoredUser
 
 router = APIRouter(tags=["Personal Report"])
 User = Annotated[StoredUser, Depends(require_current_user)]
 Config = Annotated[Settings, Depends(get_settings)]
+
+
+@router.post(
+    "/personal-reports/purchase-click", status_code=204, summary="개인 설명서 구매 버튼 클릭 기록"
+)
+async def record_personal_purchase_click(
+    body: PersonalReadyInput,
+    results: Annotated[ResultRepository, Depends(get_result_repository)],
+    events: Annotated[UsageEventRepository, Depends(get_usage_event_repository)],
+) -> Response:
+    code = body.mine_result_code
+    if await results.get(code) is None:
+        return _error(404, "PAYMENT_MINE_RESULT_NOT_FOUND", "내 결과를 찾을 수 없어요.")
+    await record_report_purchase_clicked(events, mine_result_code=code)
+    return Response(status_code=204)
 
 
 @router.post("/payments/kakaopay/personal/ready", response_model=KakaoPayReadyOutput)

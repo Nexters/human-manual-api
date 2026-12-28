@@ -254,6 +254,9 @@ def test_admin_html_and_read_only_apis_show_results_and_conversion(
     assert dashboard.headers["cache-control"] == "no-store"
     assert dashboard.json()["total_results"] == 2
     assert len(dashboard.json()["daily"]) == 7
+    for product in ("personal", "compatibility"):
+        assert "paid_orders" in dashboard.json()["summary"][product]
+        assert "purchase_clicks" in dashboard.json()["daily"][0][product]
     assert inverted.status_code == 422
     assert results.json()["items"][0]["nickname"] == "선우"
     assert results.json()["items"][0]["compatibility_count"] == 1

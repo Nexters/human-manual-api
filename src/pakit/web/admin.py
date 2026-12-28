@@ -58,7 +58,14 @@ const num = value => Number(value).toLocaleString('ko-KR');
 const rate = value => value == null ? '-' : `${{value}}%`;
 function fillForm(form,params) {{ for(const [key,value] of params){{ const el=form.elements[key]; if(!el) continue; if(el.type==='checkbox') el.checked=value==='1'; else el.value=value; }} }}
 function testToggle() {{ return `<label class="toggle"><input type="checkbox" name="include_test_accounts" value="1"> 테스트 계정 포함</label>`; }}
-function metricCells(x) {{ return `<td class="conv">${{num(x.new_results)}}</td><td class="conv">${{num(x.converted_results)}}</td><td class="conv rate">${{rate(x.conversion_rate)}}</td><td class="split">${{num(x.compatibility_people)}}</td><td>${{num(x.compatibility_pairs)}}</td><td>${{num(x.result_views)}}</td><td class="split">${{num(x.purchase_clicks)}}</td><td>${{num(x.paid_orders)}}</td><td class="rate">${{rate(x.payment_rate)}}</td>`; }}
+function metricCells(x) {{ return `<td class="conv">${{num(x.new_results)}}</td><td class="conv">${{num(x.converted_results)}}</td><td class="conv rate">${{rate(x.conversion_rate)}}</td><td class="split">${{num(x.compatibility_people)}}</td><td>${{num(x.compatibility_pairs)}}</td><td>${{num(x.result_views)}}</td>`; }}
+function paymentCells(p) {{
+  const count = n => n == null ? '<span class="label">미수집</span>' : num(n);
+  return `<td class="split">${{count(p.purchase_clicks)}}</td><td>${{count(p.converted_results)}}</td><td class="rate">${{rate(p.payment_rate)}}</td><td>${{num(p.paid_orders)}}</td><td>${{num(p.revenue_krw)}}원</td>`;
+}}
+function paymentRow(day,x) {{
+  return `<tr><td>${{esc(day)}}</td>${{paymentCells(x.personal)}}${{paymentCells(x.compatibility)}}</tr>`;
+}}
 async function dashboard(query=location.search) {{
   const d=await api('/api/admin/dashboard?'+new URLSearchParams(query)); const s=d.summary;
   const card=(label,value,hint,main='')=>`<div class="card ${{main}}"><div class="label">${{label}}</div><div class="value">${{value}}</div><div class="hint">${{hint}}</div></div>`;
@@ -72,13 +79,23 @@ async function dashboard(query=location.search) {{
     ${{card('궁합 본 사람',`${{num(s.compatibility_people)}}명`,'기간에 열린 궁합에 나온 서로 다른 사람 (신규·기존, 내 쪽·친구 쪽 모두)')}}
     ${{card('궁합 쌍',`${{num(s.compatibility_pairs)}}쌍`,'기간에 열린 서로 다른 두 사람 조합 (A→B, B→A, 재방문 모두 1쌍)')}}
     ${{card('결과 조회',`${{num(s.result_views)}}회`,'결과 페이지가 열린 횟수')}}
-    ${{card('결제 버튼',`${{num(s.purchase_clicks)}}명`,'결제 카드·팁·갈등 어느 버튼으로든 결제 흐름에 들어온 서로 다른 결과 수')}}
-    ${{card('결제 완료',`${{num(s.paid_orders)}}건`,`승인된 결제 (운영자 테스트 계정 제외) · 결제 버튼 대비 <b>${{rate(s.payment_rate)}}</b>`)}}
   </div>
-  <h2>일별</h2><div class="panel scroll"><table><thead><tr><th></th><th class="conv group" colspan="3">신규 → 궁합 전환</th><th class="split group" colspan="3">그날 궁합·조회 활동</th><th class="split group" colspan="3">결제</th></tr><tr><th>날짜</th><th class="conv">신규 결과</th><th class="conv">그중 궁합 본 사람</th><th class="conv">전환율</th><th class="split">궁합 본 사람</th><th>궁합 쌍</th><th>결과 조회</th><th class="split">결제 버튼</th><th>결제 완료</th><th>결제 전환율</th></tr></thead>
+  <h2>상품별 결제</h2>
+  <div class="grid">
+    ${{[['개인 비밀 사용 설명서',s.personal,'상품 카드·예시의 구매 버튼'],['케미 관계 설명서',s.compatibility,'결제 카드·팁·갈등에서 구매 진입']].map(([name,p,source])=>card(name,
+      `${{num(p.revenue_krw)}}원 · ${{num(p.paid_orders)}}건`,
+      `${{source}}<br>${{p.clicks_from ? `구매 진입 <b>${{num(p.purchase_clicks)}}</b> → 결제한 결과 <b>${{num(p.converted_results)}}</b> · 전환율 <b>${{rate(p.payment_rate)}}</b>${{p.clicks_from>d.date_from ? '<br>클릭·전환은 '+esc(p.clicks_from)+'부터 집계' : ''}}` : '구매 진입 기록 미수집'}}`)).join('')}}
+  </div>
+  <h2>일별 결제</h2><div class="panel scroll"><table><thead>
+  <tr><th></th><th class="conv group" colspan="5">개인 비밀 사용 설명서</th><th class="split group" colspan="5">케미 관계 설명서</th></tr>
+  <tr><th>날짜</th>${{'<th class="split">구매 진입</th><th>진입 후 결제</th><th>전환율</th><th>승인 건수</th><th>매출</th>'.repeat(2)}}</tr></thead>
+  <tbody>${{d.daily.slice().reverse().map(x=>paymentRow(x.date,x)).join('')}}</tbody>
+  <tfoot>${{paymentRow('기간 전체',s)}}</tfoot></table>
+  <p class="hint">· 구매 진입은 상품별로 같은 내 결과의 반복 클릭을 한 번만 세요. 진입 후 결제는 클릭 이후 지금까지 같은 상품을 결제한 결과 수예요. 케미는 상대도 같아야 해요.<br>· 전환율은 진입 후 결제 ÷ 구매 진입이에요. 승인 건수와 매출은 실제 승인일 기준이라 클릭일과 다를 수 있어요.<br>· 운영자 계정의 승인과 연결된 운영자 결과의 클릭은 제외해요. 미수집 기간에도 승인 건수와 매출은 표시해요.</p></div>
+  <h2>일별 활동</h2><div class="panel scroll"><table><thead><tr><th></th><th class="conv group" colspan="3">신규 → 궁합 전환</th><th class="split group" colspan="3">그날 궁합·조회 활동</th></tr><tr><th>날짜</th><th class="conv">신규 결과</th><th class="conv">그중 궁합 본 사람</th><th class="conv">전환율</th><th class="split">궁합 본 사람</th><th>궁합 쌍</th><th>결과 조회</th></tr></thead>
   <tbody>${{d.daily.slice().reverse().map(x=>`<tr><td>${{esc(x.date)}}</td>${{metricCells(x)}}</tr>`).join('')}}</tbody>
   <tfoot><tr class="total"><td>기간 전체</td>${{metricCells(s)}}</tr></tfoot></table>
-  <p class="hint">· 전환은 그날 만든 결과가 <b>지금까지</b> 궁합에 나온 적이 있는지 보는 값이라, 최근 날짜는 시간이 지나며 올라갈 수 있어요.<br>· 같은 사람·쌍이 여러 날에 나올 수 있어서 궁합 본 사람·궁합 쌍은 일별 합과 기간 전체 값이 다를 수 있어요.<br>· 결제 완료는 승인된 날로 세고, 결제 버튼을 누른 날과 다를 수 있어요. 결제 버튼은 2026-12-11부터 쌓이기 시작했어요.</p></div>
+  <p class="hint">· 전환은 그날 만든 결과가 <b>지금까지</b> 궁합에 나온 적이 있는지 보는 값이라, 최근 날짜는 시간이 지나며 올라갈 수 있어요.<br>· 같은 사람·쌍이 여러 날에 나올 수 있어서 궁합 본 사람·궁합 쌍은 일별 합과 기간 전체 값이 다를 수 있어요.</p></div>
   <h2>기간 분포 <span class="label">신규 결과·기간 궁합 기준</span></h2>
   <div class="grid">${{dist('MBTI 상위',d.top_mbti)}}${{dist('장난감 상위',d.top_characters)}}${{dist('키워드 상위',d.top_tags)}}${{dist('궁합 조합 상위',d.top_compatibility_pairs)}}</div>`;
   const form=document.querySelector('#period');

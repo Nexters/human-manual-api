@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -214,6 +215,16 @@ def test_uses_all_results_for_experience_ratio_without_tracking_start() -> None:
     assert analytics["tracking_started_at"] is None
 
 
+UNTRACKED = {
+    "clicks_from": None,
+    "purchase_clicks": None,
+    "converted_results": None,
+    "payment_rate": None,
+    "paid_orders": 0,
+    "revenue_krw": 0,
+}
+
+
 def test_dashboard_uses_seoul_calendar_day_boundary() -> None:
     results = [
         _result("RESULT01", "ENTP", datetime(2026, 8, 20, 14, 59, tzinfo=UTC)),  # 08-20 23:59 KST
@@ -234,6 +245,8 @@ def test_dashboard_uses_seoul_calendar_day_boundary() -> None:
             "compatibility_people": 0,
             "compatibility_pairs": 0,
             "result_views": 0,
+            "personal": UNTRACKED,
+            "compatibility": UNTRACKED,
             "purchase_clicks": 0,
             "paid_orders": 0,
             "payment_rate": None,
@@ -291,6 +304,8 @@ def test_dashboard_counts_conversion_people_and_unique_pairs() -> None:
         "compatibility_people": 4,
         "compatibility_pairs": 3,
         "result_views": 2,
+        "personal": UNTRACKED,
+        "compatibility": UNTRACKED,
         "purchase_clicks": 0,
         "paid_orders": 0,
         "payment_rate": None,
@@ -475,7 +490,10 @@ def test_dashboard_carries_the_funnel_through_to_payment() -> None:
         _event("report_purchase_clicked", "RESULT02", made_at, friend="RESULT01"),
     ]
     payments = [
-        _payment(56, approved_at=made_at),
+        replace(
+            _payment(56, approved_at=made_at),
+            product_payload={"mine_result_code": "RESULT01", "partner_result_code": "RESULT02"},
+        ),
         # 운영자 테스트 결제는 결제 완료에서 뺀다.
         _payment(OPERATOR_USER_ID, approved_at=made_at),
     ]
@@ -487,7 +505,8 @@ def test_dashboard_carries_the_funnel_through_to_payment() -> None:
     summary = dashboard["summary"]
     assert summary["purchase_clicks"] == 2
     assert summary["paid_orders"] == 1
-    assert summary["payment_rate"] == 50.0
+    assert summary["payment_rate"] is None
+    assert summary["compatibility"]["payment_rate"] == 50.0
     assert dashboard["daily"][0]["purchase_clicks"] == 2
     assert dashboard["daily"][0]["paid_orders"] == 1
 
@@ -536,3 +555,70 @@ def test_including_test_accounts_still_honours_the_other_filters() -> None:
     )
 
     assert [payment.user_id for payment in payments] == [OPERATOR_USER_ID]
+
+
+def test_personal_sales_do_not_convert_compatibility_clicks_before_tracking() -> None:
+    now = datetime(2026, 12, 25, 3, tzinfo=UTC)
+    events = [_event("report_purchase_clicked", "RESULT01", now, friend="RESULT02")]
+    payment = replace(
+        _payment(56, now),
+        product_code="personal-report-v1",
+        product_payload={"mine_result_code": "RESULT01"},
+    )
+    summary = build_dashboard([], events, [payment], date_from=now.date(), date_to=now.date())[
+        "summary"
+    ]
+    assert summary["compatibility"]["payment_rate"] == 0
+    assert summary["compatibility"]["paid_orders"] == 0
+    assert summary["personal"] == {**UNTRACKED, "paid_orders": 1, "revenue_krw": 990}
+    assert summary["payment_rate"] is None
+
+
+def test_dashboard_matches_product_pair_and_time_and_excludes_operator() -> None:
+    start = datetime(2026, 12, 28, 14, 59, tzinfo=UTC)
+    later = start + timedelta(minutes=1)
+    operator = replace(_result("RESULT03", "ENTP", start), user_id=OPERATOR_USER_ID)
+    events = [
+        _event("personal_purchase_clicked", "RESULT01", start),
+        _event("personal_purchase_clicked", "RESULT01", start),
+        _event("personal_purchase_clicked", "RESULT02", later),
+        _event("personal_purchase_clicked", "RESULT03", start),
+        _event("report_purchase_clicked", "RESULT01", start, friend="RESULT02"),
+    ]
+    personal = replace(
+        _payment(56, later),
+        product_code="personal-report-v1",
+        product_payload={"mine_result_code": "RESULT01"},
+    )
+    payments = [
+        personal,
+        replace(personal, user_id=OPERATOR_USER_ID),
+        replace(personal, approved_at=start, product_payload={"mine_result_code": "RESULT02"}),
+        replace(
+            _payment(70, later),
+            product_payload={"mine_result_code": "RESULT01", "partner_result_code": "RESULT04"},
+        ),
+    ]
+    d = build_dashboard(
+        [operator], events, payments, date_from=start.date(), date_to=date(2026, 12, 29)
+    )
+    assert d["summary"]["personal"] == {
+        "clicks_from": start.date(),
+        "purchase_clicks": 2,
+        "converted_results": 1,
+        "payment_rate": 50.0,
+        "paid_orders": 2,
+        "revenue_krw": 1980,
+    }
+    assert d["summary"]["compatibility"]["paid_orders"] == 1
+    assert d["summary"]["compatibility"]["converted_results"] == 0
+    assert d["daily"][0]["personal"]["converted_results"] == 1
+    assert d["daily"][1]["personal"]["converted_results"] == 0
+    assert d["daily"][1]["personal"]["paid_orders"] == 1
+
+    partial = build_dashboard(
+        [operator], events, payments, date_from=date(2026, 12, 27), date_to=date(2026, 12, 29)
+    )
+    assert partial["summary"]["payment_rate"] is None
+    assert partial["summary"]["personal"]["clicks_from"] == start.date()
+    assert partial["daily"][0]["personal"]["purchase_clicks"] is None

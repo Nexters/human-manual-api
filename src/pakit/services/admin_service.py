@@ -1,4 +1,4 @@
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import fields
 from datetime import UTC, date, datetime, time, timedelta
@@ -18,6 +18,10 @@ from pakit.services.compatibility_service import (
     DIMENSION_KEYS,
     score_profiles,
     strongest_dimensions,
+)
+from pakit.services.payment_service import (
+    PERSONAL_REPORT_PRODUCT_CODE,
+    ROMANTIC_REPORT_PRODUCT_CODE,
 )
 
 SEOUL = ZoneInfo("Asia/Seoul")
@@ -466,16 +470,84 @@ def _ratio(part: int, total: int) -> float | None:
     return round(part / total * 100, 1) if total else None
 
 
+class _ProductFunnel:
+    """클릭일 기준 전환과 승인일 기준 주문·매출을 분리한다."""
+
+    def __init__(
+        self,
+        product: str,
+        events: list[StoredUsageEvent],
+        payments: list[StoredAdminPayment],
+        excluded: set[str],
+    ) -> None:
+        personal = product == PERSONAL_REPORT_PRODUCT_CODE
+        event_name = "personal_purchase_clicked" if personal else "report_purchase_clicked"
+        self.clicks: dict[date, set[str]] = defaultdict(set)
+        self.converted: dict[date, set[str]] = defaultdict(set)
+        self.orders: Counter[date] = Counter()
+        self.revenue: Counter[date] = Counter()
+        self.first_day = None if personal else date(2026, 12, 11)
+        approvals: dict[tuple[str, str | None], datetime] = {}
+        for payment in payments:
+            if (
+                payment.product_code != product
+                or payment.user_id in ADMIN_EXCLUDED_USER_IDS
+                or payment.status != "APPROVED"
+                or payment.approved_at is None
+            ):
+                continue
+            day = _seoul_day(payment.approved_at)
+            self.orders[day] += 1
+            self.revenue[day] += payment.amount
+            mine = payment.product_payload.get("mine_result_code")
+            friend = payment.product_payload.get("partner_result_code")
+            if not isinstance(mine, str) or (not personal and not isinstance(friend, str)):
+                continue
+            key = (mine, None if personal else friend)
+            approved = _aware(payment.approved_at)
+            approvals[key] = max(approved, approvals.get(key, approved))
+        for event in events:
+            if event.event_name != event_name:
+                continue
+            day = _seoul_day(event.occurred_at)
+            if self.first_day is None or day < self.first_day:
+                self.first_day = day
+            if event.result_code in excluded:
+                continue
+            self.clicks[day].add(event.result_code)
+            approval = approvals.get((event.result_code, event.related_result_code))
+            if approval and approval >= _aware(event.occurred_at):
+                self.converted[day].add(event.result_code)
+
+    def metrics(self, days: list[date]) -> dict[str, Any]:
+        covered = self.first_day is not None and days[-1] >= self.first_day
+        clicks = len({code for day in days for code in self.clicks[day]})
+        converted = len({code for day in days for code in self.converted[day]})
+        return {
+            "clicks_from": max(days[0], self.first_day) if self.first_day and covered else None,
+            "purchase_clicks": clicks if covered else None,
+            "converted_results": converted if covered else None,
+            "payment_rate": _ratio(converted, clicks) if covered else None,
+            "paid_orders": sum(self.orders[day] for day in days),
+            "revenue_krw": sum(self.revenue[day] for day in days),
+        }
+
+
 def _period_metrics(
+    start: date,
     new_codes: set[str],
     compatibility_events: list[StoredUsageEvent],
     view_count: int,
     converted_codes: set[str],
-    purchase_click_codes: set[str],
-    paid_order_count: int,
+    personal: dict[str, Any],
+    compatibility: dict[str, Any],
 ) -> dict[str, Any]:
     pairs = _unique_compatibility_pairs(compatibility_events)
     converted = len(new_codes & converted_codes)
+    products = (personal, compatibility)
+    clicks = sum(p["purchase_clicks"] or 0 for p in products)
+    complete = all(p["clicks_from"] == start for p in products)
+    paid = sum(p["converted_results"] or 0 for p in products)
     return {
         "new_results": len(new_codes),
         "converted_results": converted,
@@ -483,9 +555,11 @@ def _period_metrics(
         "compatibility_people": len({code for pair in pairs for code in pair}),
         "compatibility_pairs": len(pairs),
         "result_views": view_count,
-        "purchase_clicks": len(purchase_click_codes),
-        "paid_orders": paid_order_count,
-        "payment_rate": _ratio(paid_order_count, len(purchase_click_codes)),
+        "personal": personal,
+        "compatibility": compatibility,
+        "purchase_clicks": clicks,
+        "paid_orders": sum(p["paid_orders"] for p in products),
+        "payment_rate": _ratio(paid, clicks) if complete else None,
     }
 
 
@@ -526,44 +600,33 @@ def build_dashboard(
     views_by_day: Counter[date] = Counter(
         _seoul_day(event.occurred_at) for event in events if event.event_name == "result_viewed"
     )
-    purchase_codes_by_day: dict[date, set[str]] = {day: set() for day in days}
-    for event in events:
-        if event.event_name != "report_purchase_clicked":
-            continue
-        day = _seoul_day(event.occurred_at)
-        if day in purchase_codes_by_day:
-            purchase_codes_by_day[day].add(event.result_code)
-    # 승인 시점으로 센다. 운영자 테스트 계정은 목록과 같은 기준으로 뺀다.
-    paid_by_day: Counter[date] = Counter(
-        _seoul_day(payment.approved_at)
-        for payment in payments
-        if payment.status == "APPROVED"
-        and payment.approved_at is not None
-        and payment.user_id not in ADMIN_EXCLUDED_USER_IDS
-        and _seoul_day(payment.approved_at) in purchase_codes_by_day
-    )
+    excluded = {r.result_code for r in results if r.user_id in ADMIN_EXCLUDED_USER_IDS}
+    personal = _ProductFunnel(PERSONAL_REPORT_PRODUCT_CODE, events, payments, excluded)
+    compatibility = _ProductFunnel(ROMANTIC_REPORT_PRODUCT_CODE, events, payments, excluded)
     daily = [
         {
             "date": day,
             **_period_metrics(
+                day,
                 new_codes_by_day[day],
                 compatibility_by_day[day],
                 views_by_day[day],
                 converted_codes,
-                purchase_codes_by_day[day],
-                paid_by_day[day],
+                personal.metrics([day]),
+                compatibility.metrics([day]),
             ),
         }
         for day in days
     ]
     period_compatibility = [event for day in days for event in compatibility_by_day[day]]
     summary = _period_metrics(
+        date_from,
         {result.result_code for result in period_results},
         period_compatibility,
         sum(views_by_day[day] for day in days),
         converted_codes,
-        {code for day in days for code in purchase_codes_by_day[day]},
-        sum(paid_by_day[day] for day in days),
+        personal.metrics(days),
+        compatibility.metrics(days),
     )
     result_by_code = {result.result_code: result for result in results}
     combinations: list[str] = []

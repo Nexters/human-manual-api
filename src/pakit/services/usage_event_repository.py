@@ -6,6 +6,7 @@ UsageEventName = Literal[
     "result_viewed",
     "compatibility_completed",
     "report_purchase_clicked",
+    "personal_purchase_clicked",
 ]
 
 

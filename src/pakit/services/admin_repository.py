@@ -12,6 +12,7 @@ class StoredResult:
     content_version: str
     snapshot: dict[str, Any]
     created_at: datetime
+    user_id: int | None = None
 
 
 @dataclass(frozen=True)

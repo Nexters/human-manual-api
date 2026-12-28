@@ -40,13 +40,15 @@ async def record_report_purchase_clicked(
     repository: UsageEventRepository,
     *,
     mine_result_code: str,
-    partner_result_code: str,
+    partner_result_code: str | None = None,
 ) -> None:
     try:
         await repository.record(
-            event_name="report_purchase_clicked",
+            event_name="personal_purchase_clicked"
+            if partner_result_code is None
+            else "report_purchase_clicked",
             result_code=mine_result_code,
             related_result_code=partner_result_code,
         )
     except Exception:
-        logger.exception("Failed to record report_purchase_clicked usage event")
+        logger.warning("Failed to record purchase click")

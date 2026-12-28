@@ -112,6 +112,7 @@ class SqlAlchemyAdminRepository:
             assessment_version=record.assessment_version,
             content_version=record.content_version,
             snapshot=record.result_snapshot,
+            user_id=record.user_id,
             created_at=record.created_at,
         )
 

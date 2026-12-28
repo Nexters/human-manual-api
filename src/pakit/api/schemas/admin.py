@@ -10,7 +10,20 @@ class DistributionItem(BaseModel):
     ratio: float
 
 
+class ProductMetrics(BaseModel):
+    clicks_from: date | None
+    purchase_clicks: int | None = Field(
+        description="수집 구간 중 구매 버튼을 누른 고유 결과 수. 수집 전에는 null"
+    )
+    converted_results: int | None = Field(description="클릭 이후 같은 상품을 결제한 고유 결과 수")
+    payment_rate: float | None
+    paid_orders: int
+    revenue_krw: int
+
+
 class DashboardMetrics(BaseModel):
+    personal: ProductMetrics
+    compatibility: ProductMetrics
     new_results: int = Field(description="기간에 새로 생성된 결과 수")
     converted_results: int = Field(
         description="신규 결과 중 지금까지 궁합(내 쪽·친구 쪽 무관)에 한 번이라도 나온 결과 수"
@@ -20,10 +33,12 @@ class DashboardMetrics(BaseModel):
     compatibility_pairs: int = Field(description="기간에 열린 서로 다른 두 결과 조합 수")
     result_views: int = Field(description="기간의 결과 페이지 조회 수")
     purchase_clicks: int = Field(
-        description="기간에 관계 설명서 결제 흐름에 들어온 서로 다른 결과 수"
+        description="두 상품에서 관측된 구매 진입 결과 수 합계 (상품별 중복 제거)"
     )
     paid_orders: int = Field(description="기간에 승인된 결제 수 (운영자 테스트 계정 제외)")
-    payment_rate: float | None = Field(description="paid_orders / purchase_clicks (%)")
+    payment_rate: float | None = Field(
+        description="상품별 전환 수 합계 / 진입 수 합계 (%). 미수집 기간 포함 시 null"
+    )
 
 
 class DashboardDay(DashboardMetrics):
