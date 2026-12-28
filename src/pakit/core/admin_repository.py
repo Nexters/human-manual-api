@@ -7,6 +7,7 @@ from pakit.core.models import (
     AssessmentResultRecord,
     BackendUsageEventRecord,
     PaymentOrderRecord,
+    PersonalReportRecord,
     RomanticRelationshipReportRecord,
     UserRecord,
 )
@@ -16,6 +17,10 @@ from pakit.services.admin_repository import (
     StoredAdminUser,
     StoredResult,
     StoredUsageEvent,
+)
+from pakit.services.payment_service import (
+    PERSONAL_REPORT_PRODUCT_CODE,
+    ROMANTIC_REPORT_PRODUCT_CODE,
 )
 
 
@@ -80,6 +85,7 @@ class SqlAlchemyAdminRepository:
         payments = (
             await self._session.scalars(
                 select(PaymentOrderRecord).where(
+                    PaymentOrderRecord.product_code == ROMANTIC_REPORT_PRODUCT_CODE,
                     PaymentOrderRecord.status == "APPROVED",
                     PaymentOrderRecord.fulfillment_reference.is_not(None),
                 )
@@ -89,11 +95,46 @@ class SqlAlchemyAdminRepository:
         for payment in payments:
             if payment.fulfillment_reference is not None:
                 paid_orders[payment.fulfillment_reference].append(payment)
-        return [
+        items = [
             self._to_paid_report(report, paid_orders[report.report_code])
             for report in reports
             if paid_orders[report.report_code]
         ]
+
+        personal = await self._session.execute(
+            select(PersonalReportRecord, PaymentOrderRecord)
+            .join(PaymentOrderRecord, PersonalReportRecord.order_id == PaymentOrderRecord.order_id)
+            .where(
+                PaymentOrderRecord.status == "APPROVED",
+                PaymentOrderRecord.product_code == PERSONAL_REPORT_PRODUCT_CODE,
+                PaymentOrderRecord.fulfillment_reference.is_not(None),
+            )
+        )
+        for individual, order in personal:
+            if not order.fulfillment_reference:
+                continue
+            items.append(
+                StoredAdminPaidReport(
+                    product_code=order.product_code,
+                    report_code=order.fulfillment_reference,
+                    order_ids=(order.order_id,),
+                    user_ids=(order.user_id,),
+                    mine_result_code=order.product_payload["mine_result_code"],
+                    mine_gender=order.product_payload.get("mine_gender"),
+                    partner_result_code=None,
+                    partner_gender=None,
+                    model=individual.model,
+                    content=individual.content,
+                    prompt_version=individual.prompt_version,
+                    profile_version=individual.profile_version,
+                    created_at=individual.created_at,
+                    input_snapshot={},
+                    provider_response_id=None,
+                    input_tokens=None,
+                    output_tokens=None,
+                )
+            )
+        return items
 
     async def get_paid_report(self, report_code: str) -> StoredAdminPaidReport | None:
         return next(

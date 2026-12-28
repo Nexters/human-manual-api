@@ -355,6 +355,7 @@ async def get_admin_paid_reports(
     date_from: date | None = None,
     date_to: date | None = None,
     report_code: str | None = None,
+    product_code: Literal["personal-report-v1", "romantic-report-v1"] | None = None,
     user_id: Annotated[int | None, Query(ge=1)] = None,
     include_test_accounts: bool = False,
 ) -> AdminPaidReportListOutput:
@@ -363,6 +364,7 @@ async def get_admin_paid_reports(
         date_from=date_from,
         date_to=date_to,
         report_code=report_code,
+        product_code=product_code,
         user_id=user_id,
         include_test_accounts=include_test_accounts,
     )
@@ -372,6 +374,7 @@ async def get_admin_paid_reports(
     return AdminPaidReportListOutput(
         items=[
             AdminPaidReportSummaryOutput(
+                product_code=report.product_code,
                 report_code=report.report_code,
                 order_count=len(report.order_ids),
                 user_ids=report.user_ids,

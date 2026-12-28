@@ -77,4 +77,10 @@ async def _share() -> None:
             response = await client.get(path)
             assert response.headers["cache-control"] == "no-store"
             assert len(response.json()["messages"]) == count
+        ids = [str(UUID(int=i)) for i in range(1, 6)]
+        header = "X-Pakit-Share-Ids"
+        response = await client.get(path, headers={header: ",".join(ids[:3])})
+        assert response.json()["confirmed"] == [ids[0], ids[2]]
+        for invalid in ["invalid", ",".join(ids * 3)]:
+            assert (await client.get(path, headers={header: invalid})).status_code == 422
     await engine.dispose()

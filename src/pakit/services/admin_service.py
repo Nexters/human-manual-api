@@ -205,6 +205,7 @@ def filter_admin_paid_reports(
     date_from: date | None = None,
     date_to: date | None = None,
     report_code: str | None = None,
+    product_code: str | None = None,
     user_id: int | None = None,
     include_test_accounts: bool = False,
 ) -> list[StoredAdminPaidReport]:
@@ -213,7 +214,19 @@ def filter_admin_paid_reports(
         report
         for report in reports
         if _in_range(report.created_at, start, end)
-        and (report_code is None or report_code.casefold() in report.report_code.casefold())
+        and (product_code is None or report.product_code == product_code)
+        and (
+            not report_code
+            or any(
+                report_code.casefold() in value.casefold()
+                for value in (
+                    report.report_code,
+                    report.mine_result_code,
+                    report.partner_result_code or "",
+                    *report.order_ids,
+                )
+            )
+        )
         and (
             include_test_accounts
             or not report.user_ids

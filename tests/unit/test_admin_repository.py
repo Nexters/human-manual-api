@@ -8,6 +8,7 @@ from pakit.core.models import (
     AssessmentResultRecord,
     Base,
     PaymentOrderRecord,
+    PersonalReportRecord,
     RomanticRelationshipReportRecord,
     UserRecord,
 )
@@ -84,6 +85,44 @@ def test_lists_linked_users_payments_and_paid_reports() -> None:
             payment = await repository.get_payment(order_id)
             stored_user = await repository.get_user(user.id)
             report = await repository.get_paid_report(report_code)
+
+            for status in ("APPROVED", "CANCELED"):
+                session.add(
+                    PaymentOrderRecord(
+                        order_id="personal_" + status,
+                        user_id=user.id,
+                        product_code="personal-report-v1",
+                        product_name="개인 설명서",
+                        product_payload={"mine_result_code": "RESULT01"},
+                        amount=990,
+                        currency="KRW",
+                        status=status,
+                        fulfillment_reference="report_" + status,
+                        created_at=now,
+                    )
+                )
+                await session.flush()
+                session.add(
+                    PersonalReportRecord(
+                        order_id="personal_" + status,
+                        nickname="테스트",
+                        content="개인 본문",
+                        model="model",
+                        prompt_version="v1",
+                        profile_version="v1",
+                        created_at=now,
+                    )
+                )
+            await session.commit()
+            assert len(await repository.list_paid_reports()) == 2
+            assert await repository.get_paid_report("report_CANCELED") is None
+            individual = await repository.get_paid_report("report_APPROVED")
+            assert individual is not None
+            assert individual.content == "개인 본문"
+            assert individual.product_code == "personal-report-v1"
+            assert individual.order_ids == ("personal_APPROVED",)
+            assert individual.mine_result_code == "RESULT01"
+            assert individual.mine_gender is None and individual.partner_result_code is None
 
         await engine.dispose()
 

@@ -202,6 +202,22 @@ def _client(monkeypatch: MonkeyPatch, *, configured: bool = True) -> TestClient:
             created_at=started_at + timedelta(hours=5),
         )
     ]
+    from dataclasses import replace
+
+    paid_reports.append(
+        replace(
+            paid_reports[0],
+            product_code="personal-report-v1",
+            report_code="PERSONAL0001",
+            order_ids=("solo_order_1",),
+            user_ids=(43,),
+            partner_result_code=None,
+            partner_gender=None,
+            mine_gender=None,
+            content="개인 설명서 본문",
+            input_snapshot={},
+        )
+    )
     repository = FakeAdminRepository(results, events, payments, users, paid_reports)
     application.dependency_overrides[get_admin_repository] = lambda: repository
     return TestClient(application)
@@ -303,6 +319,21 @@ def test_admin_read_only_commerce_tabs_show_linked_data(monkeypatch: MonkeyPatch
     assert users.json()["total"] == 1
     assert user.json()["order_ids"] == [order_id]
     assert reports.json()["total"] == 1
+    assert "개인 설명서" in reports_page.text
+    assert client.get("/api/admin/paid-reports", auth=auth).json()["total"] == 2
+    solo = client.get(
+        "/api/admin/paid-reports?product_code=personal-report-v1&report_code=solo_order", auth=auth
+    ).json()
+    assert solo["total"] == 1
+    assert solo["items"][0]["product_code"] == "personal-report-v1"
+    assert solo["items"][0]["partner_result_code"] is None
+    assert "content" not in solo["items"][0]
+    assert (
+        client.get("/api/admin/paid-reports/PERSONAL0001", auth=auth).json()["content"]
+        == "개인 설명서 본문"
+    )
+    assert client.get("/api/admin/paid-reports/PERSONAL0001").status_code == 401
+    assert client.get("/api/admin/paid-reports?product_code=unknown", auth=auth).status_code == 422
     assert report.json()["content"] == "관계 설명서 본문"
     assert report.json()["order_ids"] == [order_id]
     assert all(

@@ -1,21 +1,17 @@
 from hashlib import sha256
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pakit.core.models import AssessmentResultRecord, KakaoShareCredit
 
 
-async def credit_count(db: AsyncSession, code: str) -> int:
-    return (
-        await db.scalar(
-            select(func.count())
-            .select_from(KakaoShareCredit)
-            .where(KakaoShareCredit.result_code == code)
-        )
-        or 0
+async def credited_shares(db: AsyncSession, code: str) -> set[str]:
+    rows = await db.scalars(
+        select(KakaoShareCredit.share_id).where(KakaoShareCredit.result_code == code)
     )
+    return set(rows)
 
 
 async def credit_share(
@@ -31,7 +27,7 @@ async def credit_share(
             )
             .with_for_update()
         )
-        if result is None or await credit_count(db, code) >= limit:
+        if result is None or len(await credited_shares(db, code)) >= limit:
             return
         await db.execute(
             insert(KakaoShareCredit)

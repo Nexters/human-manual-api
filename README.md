@@ -223,6 +223,9 @@ src/pakit/
 관리자 화면 `/admin`은 기존 결과·통계 화면에 조회 전용 `결제 내역`, `로그인 유저`,
 `유료 결과` 탭을 추가로 제공합니다. 각 탭은 `/api/admin/payments`, `/api/admin/users`,
 `/api/admin/paid-reports` 목록·상세 API를 사용하며 기존 관리자 Basic 인증을 동일하게 요구합니다.
+유료 결과 목록은 생성이 끝난 승인 주문을 대상으로 합니다. `product_code`로
+`personal-report-v1` 또는 `romantic-report-v1`을 선택하고 `report_code`로
+유료 결과 코드, 테스트 결과 코드, 주문번호를 검색할 수 있습니다.
 
 `PAKIT_ENVIRONMENT=local` 또는 `test`로 서버 실행 후
 [Swagger UI](http://localhost:8000/docs)에서 실제 요청·응답 예시와 에러 계약을 확인할 수 있습니다.
@@ -345,3 +348,9 @@ PAKIT_FRONTEND_PAYMENT_REDIRECT_URL=https://pakit.kr/payments/kakaopay/complete
 3. 앱 → 웹훅 → 카카오톡 공유 웹훅에 POST `https://api.pakit.kr/api/webhooks/kakao/share`를 등록한다. 개발은 별도 테스트 앱과 외부에서 접근 가능한 HTTPS API 주소를 사용한다.
 4. 서버에 `PAKIT_KAKAO_JAVASCRIPT_KEY`와 `PAKIT_KAKAO_ADMIN_KEY`(대표 어드민 키)를 설정한다. 어드민 키는 프론트나 로그에 넣지 않는다. 키가 빠지면 카드가 숨겨진다.
 5. GET `/api/results/{code}/friend-chat`은 지원되지 않으면 null, 지원하면 `{"javascript_key":"공개 JS 키","messages":[]}`로 열린 문장만 반환한다. JS SDK의 serverCallbackArgs에 pakit_result(결과 코드), pakit_share(매 호출 새 UUID)를 전달한다. 인증된 카카오 POST JSON 웹훅만 인정한다. 복사, 취소, 나와의 채팅, 이미 인정된 방으로 재전송 시 그대로인지 검증한다.
+
+### 카카오 공유 성공 확인
+
+`GET /api/results/{code}/friend-chat`에 선택 헤더 `X-Pakit-Share-Ids`로 최근 공유 시도 UUID를
+쉼표로 구분해 최대 10개 보내면 해당 결과에서 웹훅으로 인정된 요청만 `confirmed`에 반환한다.
+헤더가 없으면 기존 응답을 유지한다. GA에는 식별자를 보내지 않는다.

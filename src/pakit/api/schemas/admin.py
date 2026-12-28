@@ -168,9 +168,9 @@ class AdminPaidReportOutput(BaseModel):
     order_ids: tuple[str, ...]
     user_ids: tuple[int, ...]
     mine_result_code: str
-    partner_result_code: str
-    mine_gender: str
-    partner_gender: str
+    partner_result_code: str | None
+    mine_gender: str | None
+    partner_gender: str | None
     prompt_version: str
     profile_version: str
     model: str
@@ -180,6 +180,7 @@ class AdminPaidReportOutput(BaseModel):
     input_tokens: int | None
     output_tokens: int | None
     created_at: datetime
+    product_code: str = "romantic-report-v1"
 
 
 class AdminPaidReportSummaryOutput(BaseModel):
@@ -187,13 +188,14 @@ class AdminPaidReportSummaryOutput(BaseModel):
     order_count: int
     user_ids: tuple[int, ...]
     mine_result_code: str
-    partner_result_code: str
-    mine_gender: str
-    partner_gender: str
+    partner_result_code: str | None
+    mine_gender: str | None
+    partner_gender: str | None
     prompt_version: str
     profile_version: str
     model: str
     created_at: datetime
+    product_code: str = "romantic-report-v1"
 
 
 class AdminPaidReportListOutput(BaseModel):

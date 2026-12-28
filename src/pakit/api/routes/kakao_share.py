@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from pakit.api.dependencies import DatabaseSession, get_result_repository
 from pakit.api.schemas.auth import ResultCode
 from pakit.core.config import Settings, get_settings
-from pakit.core.kakao_shares import credit_count, credit_share
+from pakit.core.kakao_shares import credit_share, credited_shares
 from pakit.services.friend_chat import CHAT_LIMIT, eligible_room
 from pakit.services.result_repository import ResultRepository
 
@@ -19,6 +19,7 @@ Config = Annotated[Settings, Depends(get_settings)]
 class FriendChat(BaseModel):
     javascript_key: str
     messages: list[str]
+    confirmed: list[UUID] | None = None
 
 
 class Delivery(BaseModel):
@@ -37,13 +38,17 @@ def enabled(settings: Settings) -> bool:
     )
 
 
-@router.get("/results/{code}/friend-chat")
+_ID = r"[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}"
+
+
+@router.get("/results/{code}/friend-chat", response_model_exclude_none=True)
 async def friend_chat(
     code: ResultCode,
     db: DatabaseSession,
     response: Response,
     repository: Annotated[ResultRepository, Depends(get_result_repository)],
     settings: Config,
+    x_pakit_share_ids: Annotated[str | None, Header(pattern=rf"^{_ID}(,{_ID}){{0,9}}$")] = None,
 ) -> FriendChat | None:
     response.headers["Cache-Control"] = "no-store"
     if not enabled(settings) or not settings.kakao_javascript_key:
@@ -51,9 +56,15 @@ async def friend_chat(
     result = await repository.get(code)
     if not result or not result.friend_chat:
         return None
-    count = await credit_count(db, code)
+    credits = await credited_shares(db, code)
     return FriendChat(
-        javascript_key=settings.kakao_javascript_key, messages=list(result.friend_chat[:count])
+        javascript_key=settings.kakao_javascript_key,
+        messages=list(result.friend_chat[: len(credits)]),
+        confirmed=(
+            [UUID(i) for i in x_pakit_share_ids.split(",") if i in credits]
+            if x_pakit_share_ids
+            else None
+        ),
     )
 
 
